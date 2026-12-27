@@ -36,6 +36,7 @@ interface OutfitInspectorProps {
   onSwapSlotItem: (slot: EquipSlot, newItem: TransmogItem) => void;
   hideHead: boolean;
   hideBack: boolean;
+  hiddenSlots: EquipSlot[];
 }
 
 function AvailabilityBadge({ category }: { category: AvailabilityCategory }) {
@@ -115,8 +116,17 @@ function buildConstraintBadges(constraints: PromptConstraints): string[] {
   if (constraints.avoidWeaponSubtypes.length > 0) {
     badges.push(`Avoid: ${constraints.avoidWeaponSubtypes.join(', ')}`);
   }
-  if (constraints.hideHeadRequested) badges.push('Hide Helm');
-  if (constraints.hideBackRequested) badges.push('Hide Cloak');
+  for (const s of constraints.hiddenSlots ?? []) {
+    const label =
+      s === 'head'
+        ? 'Hide Helm'
+        : s === 'shoulder'
+          ? 'Hide Shoulders'
+          : s === 'back'
+            ? 'Hide Cloak'
+            : `Hide ${s.charAt(0).toUpperCase() + s.slice(1)}`;
+    if (!badges.includes(label)) badges.push(label);
+  }
   if (constraints.obtainableOnly) badges.push('Obtainable Only');
   if (constraints.preferMinimalGlow) badges.push('Low-Glow / Grounded');
   if (constraints.colorKeywords.length > 0) {
@@ -137,6 +147,7 @@ export function OutfitInspector({
   onSwapSlotItem,
   hideHead,
   hideBack,
+  hiddenSlots,
 }: OutfitInspectorProps) {
   const [pickerSlot, setPickerSlot] = useState<{
     slot: EquipSlot;
@@ -220,7 +231,9 @@ export function OutfitInspector({
           const item = assignment.item;
           const expMeta = EXPANSION_META[item.expansion];
           const isHidden =
-            (meta.slot === 'head' && hideHead) || (meta.slot === 'back' && hideBack);
+            (meta.slot === 'head' && hideHead) ||
+            (meta.slot === 'back' && hideBack) ||
+            hiddenSlots.includes(meta.slot);
           const isExpanded = selectedSlot === meta.slot;
           const modernSwap = item.modernAlternativeId
             ? getItemById(item.modernAlternativeId)

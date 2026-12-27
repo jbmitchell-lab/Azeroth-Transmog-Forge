@@ -152,6 +152,7 @@ export interface DressingRoomBuildOptions {
   slots: Partial<Record<EquipSlot, SlotAssignment>>;
   hideHead?: boolean;
   hideBack?: boolean;
+  hiddenSlots?: EquipSlot[];
 }
 
 /**
@@ -159,7 +160,10 @@ export interface DressingRoomBuildOptions {
  * Gender, Class, Level, and every equipped Item ID + Bonus ID recolor.
  */
 export function buildWowheadDressingRoomUrl(options: DressingRoomBuildOptions): string {
-  const { raceId, gender, classId, slots, hideHead, hideBack, level } = options;
+  const { raceId, gender, classId, slots, hideHead, hideBack, hiddenSlots, level } = options;
+  const hiddenSet = new Set<EquipSlot>(hiddenSlots ?? []);
+  if (hideHead) hiddenSet.add('head');
+  if (hideBack) hiddenSet.add('back');
 
   const values: Record<string, number> = {
     version: VERSION,
@@ -174,7 +178,7 @@ export function buildWowheadDressingRoomUrl(options: DressingRoomBuildOptions): 
     EquipSlot,
     number,
   ][]) {
-    if ((slotKey === 'head' && hideHead) || (slotKey === 'back' && hideBack)) {
+    if (hiddenSet.has(slotKey)) {
       continue;
     }
     const assignment = slots[slotKey];
@@ -210,8 +214,13 @@ export function formatWowheadParams(raceId: number, gender: 0 | 1, classId: numb
 export function buildIngameOutfitMacro(
   slots: Partial<Record<EquipSlot, SlotAssignment>>,
   hideHead = false,
-  hideBack = false
+  hideBack = false,
+  hiddenSlots?: EquipSlot[]
 ): string {
+  const hiddenSet = new Set<EquipSlot>(hiddenSlots ?? []);
+  if (hideHead) hiddenSet.add('head');
+  if (hideBack) hiddenSet.add('back');
+
   const itemEntries: string[] = [];
   const order: EquipSlot[] = [
     'head',
@@ -228,7 +237,7 @@ export function buildIngameOutfitMacro(
   ];
 
   for (const s of order) {
-    if ((s === 'head' && hideHead) || (s === 'back' && hideBack)) continue;
+    if (hiddenSet.has(s)) continue;
     const item = slots[s]?.item;
     if (item && item.id > 0) {
       itemEntries.push(

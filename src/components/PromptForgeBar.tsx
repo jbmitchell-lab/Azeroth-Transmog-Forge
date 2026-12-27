@@ -452,12 +452,18 @@ export function PromptForgeBar({
                   {parsed.constraints.obtainableOnly && (
                     <span className="feedback-chip">Obtainable Only</span>
                   )}
-                  {parsed.constraints.hideHeadRequested && (
-                    <span className="feedback-chip">Helm Hidden</span>
-                  )}
-                  {parsed.constraints.hideBackRequested && (
-                    <span className="feedback-chip">Cloak Hidden</span>
-                  )}
+                  {(parsed.constraints.hiddenSlots ?? []).map((slot) => (
+                    <span key={`hide-${slot}`} className="feedback-chip">
+                      {slot === 'head'
+                        ? 'Helm'
+                        : slot === 'shoulder'
+                          ? 'Shoulders'
+                          : slot === 'back'
+                            ? 'Cloak'
+                            : slot.charAt(0).toUpperCase() + slot.slice(1)}{' '}
+                      Hidden
+                    </span>
+                  ))}
                 </div>
               </div>
             </div>

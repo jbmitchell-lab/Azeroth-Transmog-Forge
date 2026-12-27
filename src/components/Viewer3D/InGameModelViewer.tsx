@@ -37,6 +37,8 @@ interface InGameModelViewerProps {
   onToggleHideHead: () => void;
   hideBack: boolean;
   onToggleHideBack: () => void;
+  hiddenSlots: EquipSlot[];
+  onToggleHiddenSlot: (slot: EquipSlot) => void;
   conceptTitle: string;
   wowheadUrl: string;
   resolvedCharacter?: ResolvedCharacterProfile;
@@ -77,6 +79,8 @@ export function InGameModelViewer({
   onToggleHideHead,
   hideBack,
   onToggleHideBack,
+  hiddenSlots,
+  onToggleHiddenSlot,
   conceptTitle,
   wowheadUrl,
   resolvedCharacter,
@@ -107,6 +111,10 @@ export function InGameModelViewer({
       return [];
     }
 
+    const hiddenSet = new Set<EquipSlot>(hiddenSlots);
+    if (hideHead) hiddenSet.add('head');
+    if (hideBack) hiddenSet.add('back');
+
     const order: EquipSlot[] = [
       'head',
       'shoulder',
@@ -124,8 +132,7 @@ export function InGameModelViewer({
 
     if (effectiveViewMode === 'current' && resolvedCharacter?.equippedItems) {
       for (const slot of order) {
-        if (slot === 'head' && hideHead) continue;
-        if (slot === 'back' && hideBack) continue;
+        if (hiddenSet.has(slot)) continue;
         const eq = resolvedCharacter.equippedItems[slot];
         if (!eq) continue;
         const dbItem = getItemById(eq.itemId);
@@ -139,8 +146,7 @@ export function InGameModelViewer({
     }
 
     for (const slot of order) {
-      if (slot === 'head' && hideHead) continue;
-      if (slot === 'back' && hideBack) continue;
+      if (hiddenSet.has(slot)) continue;
       const entry = slots[slot];
       if (!entry?.item?.displayId) continue;
 
@@ -150,7 +156,7 @@ export function InGameModelViewer({
       pairs.push([invType, entry.item.displayId]);
     }
     return pairs;
-  }, [slots, hideHead, hideBack, effectiveViewMode, resolvedCharacter]);
+  }, [slots, hideHead, hideBack, hiddenSlots, effectiveViewMode, resolvedCharacter]);
 
   const itemsSignature = useMemo(
     () => `${effectiveViewMode}|` + modelItems.map(([inv, did]) => `${inv}:${did}`).join(','),
@@ -436,6 +442,17 @@ export function InGameModelViewer({
             >
               {hideHead ? <EyeOff size={13} /> : <Eye size={13} />}
               <span>{hideHead ? 'Helm Hidden' : 'Show Helm'}</span>
+            </button>
+
+            <button
+              id="btn-toggle-hide-shoulder"
+              type="button"
+              className={`mini-toggle ${!hiddenSlots.includes('shoulder') ? 'mini-toggle--on' : ''}`}
+              onClick={() => onToggleHiddenSlot('shoulder')}
+              title="Hide/Show Shoulders in both 3D preview and Wowhead URL"
+            >
+              {hiddenSlots.includes('shoulder') ? <EyeOff size={13} /> : <Eye size={13} />}
+              <span>{hiddenSlots.includes('shoulder') ? 'Shoulders Hidden' : 'Show Shoulders'}</span>
             </button>
 
             <button

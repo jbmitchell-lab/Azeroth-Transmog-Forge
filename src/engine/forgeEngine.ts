@@ -569,17 +569,19 @@ export function computeApproachMetricsAndUrls(
   approach: TransmogApproach,
   parsed: ParsedPrompt,
   hideHead = false,
-  hideBack = false
+  hideBack = false,
+  hiddenSlots?: EquipSlot[]
 ): TransmogApproach {
+  const hiddenSet = new Set<EquipSlot>(hiddenSlots ?? parsed.constraints.hiddenSlots ?? []);
+  if (hideHead) hiddenSet.add('head');
+  if (hideBack) hiddenSet.add('back');
+  const hiddenList = Array.from(hiddenSet);
+
   const activeEntries = VISIBLE_SLOTS.map((slot) => approach.slots[slot]).filter(
     (entry): entry is SlotAssignment => Boolean(entry && entry.item)
   );
 
-  const visibleForMetrics = activeEntries.filter((e) => {
-    if (hideHead && e.slot === 'head') return false;
-    if (hideBack && e.slot === 'back') return false;
-    return true;
-  });
+  const visibleForMetrics = activeEntries.filter((e) => !hiddenSet.has(e.slot));
 
   const count = Math.max(1, visibleForMetrics.length);
   const avgFidelity = Math.round(
@@ -611,6 +613,7 @@ export function computeApproachMetricsAndUrls(
     slots: approach.slots,
     hideHead,
     hideBack,
+    hiddenSlots: hiddenList,
   });
 
   const wowheadParamsDisplay = formatWowheadParams(
@@ -618,7 +621,12 @@ export function computeApproachMetricsAndUrls(
     parsed.gender,
     parsed.wowClass.id
   );
-  const ingameOutfitMacro = buildIngameOutfitMacro(approach.slots, hideHead, hideBack);
+  const ingameOutfitMacro = buildIngameOutfitMacro(
+    approach.slots,
+    hideHead,
+    hideBack,
+    hiddenList
+  );
 
   return {
     ...approach,
@@ -1236,6 +1244,15 @@ export function applyAiCuratedResult(
             typeof stage1.hideBackRequested === 'boolean'
               ? stage1.hideBackRequested
               : baseResult.parsed.constraints.hideBackRequested,
+          hiddenSlots:
+            Array.isArray(stage1.hiddenSlots) && stage1.hiddenSlots.length > 0
+              ? Array.from(
+                  new Set([
+                    ...baseResult.parsed.constraints.hiddenSlots,
+                    ...stage1.hiddenSlots,
+                  ])
+                )
+              : baseResult.parsed.constraints.hiddenSlots,
           obtainableOnly:
             typeof stage1.obtainableOnly === 'boolean'
               ? stage1.obtainableOnly

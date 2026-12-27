@@ -243,6 +243,7 @@ export interface PromptConstraints {
   avoidWeaponSubtypes: string[];
   hideHeadRequested: boolean;
   hideBackRequested: boolean;
+  hiddenSlots: EquipSlot[];
   obtainableOnly: boolean;
   preferMinimalGlow: boolean;
   colorKeywords: string[];

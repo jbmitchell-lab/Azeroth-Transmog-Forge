@@ -3,6 +3,7 @@ import { matchWowRealm, WOW_REALMS } from '../data/wowRealms';
 import type {
   CharacterReference,
   ClassInfo,
+  EquipSlot,
   ParsedPrompt,
   PromptConstraints,
   RaceInfo,
@@ -375,15 +376,73 @@ function extractPromptConstraints(
     }
   }
 
-  const hideHeadRequested =
-    /\b(no|hide|without|bare)\s+(?:a\s+)?(helm|helmet|head|hat|hood|mask)\b|\bhelm\s+off\b|\bbareheaded\b/i.test(
-      lower
-    );
+  // Detect natural-language hide-slot directives across ALL hideable WoW transmog slots
+  // e.g. "do not show his shoulders", "don't show helm", "no cloak", "without gloves", "barefoot", "shirtless"
+  const hiddenSlotSet = new Set<EquipSlot>();
+  let textWithoutNegations = lower;
 
-  const hideBackRequested =
-    /\b(no|hide|without)\s+(?:a\s+)?(cloak|cape|back)\b|\bcloak\s+off\b|\bcape\s+off\b/i.test(
-      lower
+  const SLOT_HIDE_PATTERNS: { slot: EquipSlot; nouns: string; extras?: RegExp }[] = [
+    {
+      slot: 'head',
+      nouns: 'helmets?|helms?|headpiece|head|hats?|hoods?|masks?|crowns?',
+      extras: /\bbareheaded\b|\bno\s+headgear\b/gi,
+    },
+    {
+      slot: 'shoulder',
+      nouns: 'shoulders?|pauldrons?|spaulders?|mantles?|shoulderpads?',
+    },
+    {
+      slot: 'back',
+      nouns: 'cloaks?|capes?|backpiece|back',
+    },
+    {
+      slot: 'chest',
+      nouns: 'chestpiece|chest|shirts?|tunics?|breastplates?',
+      extras: /\bshirtless\b|\bbare[\s-]?chested\b/gi,
+    },
+    {
+      slot: 'wrist',
+      nouns: 'wrists?|bracers?|armguards?|vambraces?',
+    },
+    {
+      slot: 'hands',
+      nouns: 'hands?|gloves?|gauntlets?|grips?',
+      extras: /\bbare[\s-]?handed\b/gi,
+    },
+    {
+      slot: 'waist',
+      nouns: 'waist|belts?|girdles?|sashes?|clasps?',
+    },
+    {
+      slot: 'feet',
+      nouns: 'feet|boots?|shoes?|sabatons?|greaves?',
+      extras: /\bbarefoot\b|\bbare[\s-]?footed\b/gi,
+    },
+  ];
+
+  for (const { slot, nouns, extras } of SLOT_HIDE_PATTERNS) {
+    const negPrefixRe = new RegExp(
+      `\\b(?:do\\s+not|don't|dont|never|no|hide|hidden|without|remove|skip|omit|bare|off|invisible)\\s+(?:show\\s+|display\\s+|wear\\s+|equip\\s+|include\\s+|use\\s+)?(?:his\\s+|her\\s+|their\\s+|my\\s+|the\\s+|any\\s+|a\\s+)?(?:${nouns})\\b`,
+      'gi'
     );
+    const negSuffixRe = new RegExp(
+      `\\b(?:his\\s+|her\\s+|their\\s+|my\\s+|the\\s+)?(?:${nouns})\\s+(?:off|hidden|removed|disabled|invisible)\\b`,
+      'gi'
+    );
+    if (negPrefixRe.test(lower) || negSuffixRe.test(lower) || (extras && extras.test(lower))) {
+      hiddenSlotSet.add(slot);
+      textWithoutNegations = textWithoutNegations
+        .replace(negPrefixRe, ' ')
+        .replace(negSuffixRe, ' ');
+      if (extras) {
+        textWithoutNegations = textWithoutNegations.replace(extras, ' ');
+      }
+    }
+  }
+
+  const hiddenSlots = Array.from(hiddenSlotSet);
+  const hideHeadRequested = hiddenSlotSet.has('head');
+  const hideBackRequested = hiddenSlotSet.has('back');
 
   const obtainableOnly =
     /\b(obtainable\s+only|farmable\s+only|no\s+legacy|no\s+unobtainable|only\s+obtainable|available\s+now|still\s+obtainable)\b/i.test(
@@ -395,27 +454,29 @@ function extractPromptConstraints(
       lower
     );
 
-  const colorKeywords = COLOR_KEYWORDS.filter((kw) => includesWord(lower, kw));
-  const loreKeywords = LORE_KEYWORDS.filter((kw) => includesWord(lower, kw));
+  const colorKeywords = COLOR_KEYWORDS.filter((kw) => includesWord(textWithoutNegations, kw));
+  const loreKeywords = LORE_KEYWORDS.filter((kw) => includesWord(textWithoutNegations, kw));
 
-  // Extract all meaningful descriptive tokens from the user's actual text so arbitrary
-  // aesthetics ("pirate", "wolf", "bone", "crimson", "desert", "plague", etc.) drive scoring.
+  // Extract all meaningful descriptive tokens from the non-negated portion of the user's text
   const IGNORE_TOKENS = new Set([
     ...NAME_STOPWORDS,
     'with', 'without', 'using', 'wearing', 'want', 'need', 'like', 'some', 'very', 'more',
     'less', 'only', 'just', 'that', 'this', 'from', 'into', 'over', 'under', 'based',
     'instead', 'rather', 'than', 'dont', 'doesn', 'should', 'would', 'could', 'please',
+    'not', 'his', 'her', 'their', 'him', 'them', 'has', 'have', 'had', 'are', 'was', 'were',
     'cool', 'nice', 'good', 'best', 'epic', 'awesome', 'great', 'new', 'modern', 'high',
     'poly', 'pieces', 'piece', 'items', 'item', 'slot', 'slots', 'transmogs', 'outfits',
     'sets', 'looks', 'colors', 'color', 'colour', 'vibe', 'vibes', 'aesthetic', 'style',
     'inspired', 'body', 'race', 'class', 'spec', 'server', 'realm', 'kilt', 'kilts',
     'robe', 'robes', 'pants', 'trousers', 'obtainable', 'farmable', 'available',
-    'helm', 'helmet', 'cloak', 'cape', 'hide', 'show', 'bare', 'weapon', 'weapons',
+    'helm', 'helmet', 'helmets', 'cloak', 'cape', 'hide', 'hidden', 'show', 'display',
+    'bare', 'weapon', 'weapons', 'shoulder', 'shoulders', 'pauldron', 'pauldrons',
+    'spaulder', 'spaulders', 'chest', 'shirt', 'gloves', 'gauntlets', 'boots', 'feet',
+    'belt', 'waist', 'bracers', 'wrists', 'hands', 'legs', 'off', 'remove', 'skip',
   ]);
   const promptKeywords = Array.from(
     new Set(
-      cleanedPrompt
-        .toLowerCase()
+      textWithoutNegations
         .replace(/[^a-z0-9\s-]/g, ' ')
         .split(/\s+/)
         .map((w) => w.replace(/^-+|-+$/g, ''))
@@ -425,6 +486,9 @@ function extractPromptConstraints(
 
   // Synthesize a concise creative brief that directly reflects what the user typed
   const briefParts: string[] = [];
+  if (hiddenSlots.length > 0) {
+    briefParts.push(`hiding ${hiddenSlots.join(', ')}`);
+  }
   if (avoidRobeOrKilt) briefParts.push('armored trousers silhouette (no robes/kilts)');
   else if (preferRobeOrKilt) briefParts.push('robed/kilted caster silhouette');
   if (preferSet.size > 0) {
@@ -457,6 +521,7 @@ function extractPromptConstraints(
     avoidWeaponSubtypes: Array.from(avoidSet),
     hideHeadRequested,
     hideBackRequested,
+    hiddenSlots,
     obtainableOnly,
     preferMinimalGlow,
     colorKeywords,

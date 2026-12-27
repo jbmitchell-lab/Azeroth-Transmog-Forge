@@ -614,6 +614,7 @@ Return JSON ONLY with this exact schema:
   "avoidWeaponSubtypes": ["same vocabulary if player explicitly rejected a weapon type"],
   "hideHeadRequested": boolean,
   "hideBackRequested": boolean,
+  "hiddenSlots": ["subset of: head, shoulder, back, chest, wrist, hands, waist, feet — include any slot the player asked to hide or not show (e.g. 'do not show his shoulders' -> ['shoulder'])"],
   "obtainableOnly": boolean,
   "preferMinimalGlow": boolean,
   "colorKeywords": ["up to 5 lowercase single words e.g. charcoal, bronze, crimson, teal, gold, silver, emerald, bone"],

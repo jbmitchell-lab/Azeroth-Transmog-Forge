@@ -60,6 +60,15 @@ export function App() {
   const [selectedSlot, setSelectedSlot] = useState<EquipSlot | null>('shoulder');
   const [hideHead, setHideHead] = useState(false);
   const [hideBack, setHideBack] = useState(false);
+  const [hiddenSlots, setHiddenSlots] = useState<EquipSlot[]>([]);
+
+  const handleToggleHiddenSlot = useCallback((slot: EquipSlot) => {
+    setHiddenSlots((prev) =>
+      prev.includes(slot) ? prev.filter((s) => s !== slot) : [...prev, slot]
+    );
+    if (slot === 'head') setHideHead((v) => !v);
+    if (slot === 'back') setHideBack((v) => !v);
+  }, []);
 
   const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiKey());
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -128,9 +137,10 @@ export function App() {
         activeApproach,
         forgeResult.parsed,
         hideHead,
-        hideBack
+        hideBack,
+        hiddenSlots
       ),
-    [activeApproach, forgeResult.parsed, hideHead, hideBack]
+    [activeApproach, forgeResult.parsed, hideHead, hideBack, hiddenSlots]
   );
 
   const synthesizeAndMaybeEnhance = useCallback(
@@ -150,9 +160,11 @@ export function App() {
       };
       const parsed = parseTransmogPrompt(text, mergedOverrides, resolvedProfile);
 
-      // Sync helm/cloak toggles if the prompt explicitly requested hiding them
-      setHideHead(parsed.constraints.hideHeadRequested);
-      setHideBack(parsed.constraints.hideBackRequested);
+      // Sync all hidden slots (head, shoulder, back, chest, etc.) from the prompt
+      const nextHidden = parsed.constraints.hiddenSlots ?? [];
+      setHiddenSlots(nextHidden);
+      setHideHead(parsed.constraints.hideHeadRequested || nextHidden.includes('head'));
+      setHideBack(parsed.constraints.hideBackRequested || nextHidden.includes('back'));
 
       const baseResult = forgeTransmogOptions(parsed);
       setForgeResult(baseResult);
@@ -170,8 +182,10 @@ export function App() {
         try {
           const enhanced = await enhanceWithGemini(baseResult, activeKey);
           setForgeResult(enhanced);
-          if (enhanced.parsed.constraints.hideHeadRequested) setHideHead(true);
-          if (enhanced.parsed.constraints.hideBackRequested) setHideBack(true);
+          const aiHidden = enhanced.parsed.constraints.hiddenSlots ?? [];
+          if (aiHidden.length > 0) setHiddenSlots(aiHidden);
+          if (enhanced.parsed.constraints.hideHeadRequested || aiHidden.includes('head')) setHideHead(true);
+          if (enhanced.parsed.constraints.hideBackRequested || aiHidden.includes('back')) setHideBack(true);
         } catch (err) {
           setStatusNotice(
             `Gemini AI Director skipped (${
@@ -479,9 +493,11 @@ export function App() {
               theme={forgeResult.parsed.primaryTheme}
               slots={displayApproach.slots}
               hideHead={hideHead}
-              onToggleHideHead={() => setHideHead((v) => !v)}
+              onToggleHideHead={() => handleToggleHiddenSlot('head')}
               hideBack={hideBack}
-              onToggleHideBack={() => setHideBack((v) => !v)}
+              onToggleHideBack={() => handleToggleHiddenSlot('back')}
+              hiddenSlots={hiddenSlots}
+              onToggleHiddenSlot={handleToggleHiddenSlot}
               conceptTitle={displayApproach.conceptName}
               wowheadUrl={displayApproach.wowheadUrl}
               resolvedCharacter={forgeResult.parsed.resolvedCharacter}
@@ -503,6 +519,7 @@ export function App() {
             onSwapSlotItem={handleSwapSlotItem}
             hideHead={hideHead}
             hideBack={hideBack}
+            hiddenSlots={hiddenSlots}
           />
         </div>
       </main>
