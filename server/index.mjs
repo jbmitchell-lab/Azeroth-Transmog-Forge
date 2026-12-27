@@ -322,6 +322,42 @@ app.use('/api/modelviewer', async (req, res) => {
 
   const result = await pending;
   if (!result.ok) {
+    // ZamModelViewer probes optional enchant visuals (e.g. meta/itemvisual/309.json) without a .catch();
+    // returning a schema-valid empty visual on upstream 404 avoids both the 404 error and unhandled rejection.
+    if (result.status === 404 && /^meta\/itemvisual\/\d+\.json$/.test(rawPath)) {
+      const emptyVisual = Buffer.from(
+        JSON.stringify({
+          Model: 0,
+          Textures: null,
+          Textures2: null,
+          TextureFiles: null,
+          ModelFiles: null,
+          Item: null,
+          Creature: null,
+          Character: null,
+          ItemEffects: [],
+          Equipment: {},
+          ComponentTextures: null,
+          ComponentModels: null,
+          StateKits: null,
+          Decor: null,
+          Scale: 1,
+        })
+      );
+      const fallbackRecord = {
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: emptyVisual,
+      };
+      modelAssetCache.set(rawPath, fallbackRecord, emptyVisual.length);
+      logProxyEvent(`200 FALLBACK ${rawPath} (empty itemvisual)`);
+      res.setHeader('Content-Type', fallbackRecord.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Forge-Cache', 'EMPTY-FALLBACK');
+      res.status(200).send(emptyVisual);
+      return;
+    }
+
     logProxyEvent(`${result.status} FAIL ${rawPath} (${result.error})`);
     res.status(result.status).json({ error: result.error });
     return;
