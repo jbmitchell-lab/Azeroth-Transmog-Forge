@@ -439,35 +439,70 @@ app.get('/api/wowhead/tooltip/:itemId', async (req, res) => {
 //    Stage 2: Grounded item curation choosing verified Blizzard DB2 Item IDs
 // =========================================================================
 async function callGeminiJson(apiKey, systemInstruction, userPayload, temperature = 0.45) {
-  const modelId = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(
-    apiKey
-  )}`;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: JSON.stringify(userPayload) }] }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature,
-      },
-    }),
-    signal: AbortSignal.timeout(30000),
-  });
+  const primary = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+  const modelChain = Array.from(
+    new Set([primary, 'gemini-3.5-flash', 'gemini-2.5-flash-lite'])
+  );
 
-  if (!resp.ok) {
-    const errText = await resp.text().catch(() => '');
-    throw new Error(`Gemini HTTP ${resp.status}: ${errText.slice(0, 180)}`);
+  let lastMessage = 'Gemini temporarily unavailable';
+
+  for (const modelId of modelChain) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0) {
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelId
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: JSON.stringify(userPayload) }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature,
+          },
+        }),
+        signal: AbortSignal.timeout(30000),
+      });
+
+      if (resp.ok) {
+        const json = await resp.json();
+        const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawText) {
+          throw new Error('Gemini returned an empty response');
+        }
+        return JSON.parse(rawText);
+      }
+
+      const errText = await resp.text().catch(() => '');
+      let cleanMsg = `HTTP ${resp.status}`;
+      try {
+        const parsedErr = JSON.parse(errText);
+        if (parsedErr?.error?.message) {
+          cleanMsg = `HTTP ${resp.status}: ${parsedErr.error.message}`;
+        }
+      } catch {
+        if (errText) cleanMsg = `HTTP ${resp.status}: ${errText.slice(0, 140)}`;
+      }
+      lastMessage = `${modelId} (${cleanMsg})`;
+
+      // Auth/key errors should fail immediately without retrying other models
+      if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+        throw new Error(cleanMsg);
+      }
+      // 404 (model unavailable) -> jump straight to the next fallback model
+      if (resp.status === 404) {
+        break;
+      }
+      // 503 / 429 / 500 -> retry once, then try the next fallback model
+    }
   }
 
-  const json = await resp.json();
-  const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) {
-    throw new Error('Gemini returned an empty response');
-  }
-  return JSON.parse(rawText);
+  throw new Error(`Gemini temporarily busy across Flash models (${lastMessage})`);
 }
 
 function isCompatibleForServerRag(item, ctx) {
