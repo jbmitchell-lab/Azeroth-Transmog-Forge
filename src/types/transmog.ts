@@ -182,8 +182,51 @@ export interface IconicTierDefinition {
   ensembleItemId?: number;
 }
 
+export type WowRegion = 'us' | 'eu' | 'kr' | 'tw';
+
+export interface CharacterReference {
+  name: string;
+  realmName: string;
+  realmSlug: string;
+  region: WowRegion;
+  matchedPhrase: string;
+}
+
+export interface ResolvedCharacterProfile {
+  name: string;
+  realmName: string;
+  realmSlug: string;
+  region: WowRegion;
+  raceName: string;
+  raceId: number;
+  gender: 0 | 1;
+  className: string;
+  classId: number;
+  activeSpecName: string;
+  faction: 'Alliance' | 'Horde';
+  guildName?: string;
+  itemLevel?: number;
+  thumbnailUrl?: string;
+  profileUrl?: string;
+  equippedWeaponMode?: 'mh-oh' | '2h' | 'dual' | 'ranged';
+  mainHandName?: string;
+  offHandName?: string;
+  provider: 'raider-io' | 'blizzard-api';
+}
+
+export interface CharacterAnchorState {
+  status: 'idle' | 'loading' | 'resolved' | 'not-found' | 'error';
+  reference?: CharacterReference;
+  profile?: ResolvedCharacterProfile;
+  errorMessage?: string;
+}
+
 export interface ParsedPrompt {
+  mode: 'general' | 'character-anchored';
   rawPrompt: string;
+  cleanedPrompt: string;
+  characterRef?: CharacterReference;
+  resolvedCharacter?: ResolvedCharacterProfile;
   race: RaceInfo;
   gender: 0 | 1; // 0 = Male (Body 1), 1 = Female (Body 2)
   wowClass: ClassInfo;

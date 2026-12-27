@@ -1,13 +1,36 @@
-import type { FormEvent } from 'react';
-import { Hammer, Search, Sparkles } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import {
+  AlertCircle,
+  ExternalLink,
+  Hammer,
+  Loader2,
+  RefreshCw,
+  Search,
+  Shield,
+  Sparkles,
+  UserCheck,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { CLASSES, EXAMPLE_PROMPTS, RACES, THEME_PALETTES } from '../data/wowMetadata';
-import type { ParsedPrompt, WowTheme } from '../types/transmog';
+import { POPULAR_REALMS } from '../data/wowRealms';
+import type {
+  CharacterAnchorState,
+  ParsedPrompt,
+  WowRegion,
+  WowTheme,
+} from '../types/transmog';
 
 interface PromptForgeBarProps {
   promptValue: string;
   onPromptChange: (value: string) => void;
   onSubmitPrompt: (promptText: string) => void;
   parsed: ParsedPrompt;
+  characterAnchor: CharacterAnchorState;
+  onImportCharacter: (name: string, realm: string, region: WowRegion) => void;
+  onChangeAnchorRegion: (region: WowRegion) => void;
+  onRetryAnchor: () => void;
+  onDetachCharacter: () => void;
   onOverrideRace: (raceId: number) => void;
   onOverrideGender: (gender: 0 | 1) => void;
   onOverrideClass: (classId: number) => void;
@@ -16,11 +39,26 @@ interface PromptForgeBarProps {
   isEnhancingAi: boolean;
 }
 
+const REGIONS: WowRegion[] = ['us', 'eu', 'kr', 'tw'];
+
+function formatWeaponModeLabel(mode?: 'mh-oh' | '2h' | 'dual' | 'ranged'): string | null {
+  if (!mode) return null;
+  if (mode === 'mh-oh') return '1H + Off-Hand / Shield';
+  if (mode === '2h') return '2H Weapon';
+  if (mode === 'dual') return 'Dual-Wield';
+  return 'Ranged Weapon';
+}
+
 export function PromptForgeBar({
   promptValue,
   onPromptChange,
   onSubmitPrompt,
   parsed,
+  characterAnchor,
+  onImportCharacter,
+  onChangeAnchorRegion,
+  onRetryAnchor,
+  onDetachCharacter,
   onOverrideRace,
   onOverrideGender,
   onOverrideClass,
@@ -28,11 +66,26 @@ export function PromptForgeBar({
   onToggleLegacy,
   isEnhancingAi,
 }: PromptForgeBarProps) {
+  const [importOpen, setImportOpen] = useState(false);
+  const [charNameInput, setCharNameInput] = useState('');
+  const [realmInput, setRealmInput] = useState('Moon Guard');
+  const [regionInput, setRegionInput] = useState<WowRegion>('us');
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!promptValue.trim()) return;
     onSubmitPrompt(promptValue);
   };
+
+  const handleImportSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!charNameInput.trim() || !realmInput.trim()) return;
+    onImportCharacter(charNameInput.trim(), realmInput.trim(), regionInput);
+    setImportOpen(false);
+  };
+
+  const activeRegion =
+    characterAnchor.profile?.region ?? characterAnchor.reference?.region ?? 'us';
 
   return (
     <section className="prompt-forge" aria-label="Natural-Language Transmog Request">
@@ -40,7 +93,7 @@ export function PromptForgeBar({
         <div className="prompt-input-wrap">
           <Search className="prompt-input-icon" size={18} aria-hidden="true" />
           <label htmlFor="transmog-prompt-input" className="sr-only">
-            Describe your desired World of Warcraft transmog
+            Describe your desired World of Warcraft transmog or specify a character and server
           </label>
           <input
             id="transmog-prompt-input"
@@ -48,19 +101,300 @@ export function PromptForgeBar({
             className="prompt-input"
             value={promptValue}
             onChange={(e) => onPromptChange(e.target.value)}
-            placeholder='Describe any mog, e.g. "create a lightning themed transmog for my dark iron elemental shaman"'
+            placeholder='Try a general request or name a toon, e.g. "lightning transmog for Tugwater on Moon Guard"'
           />
+          <button
+            id="btn-toggle-armory-import"
+            type="button"
+            className={`btn-armory-toggle ${importOpen ? 'btn-armory-toggle--open' : ''}`}
+            onClick={() => setImportOpen((v) => !v)}
+            title="Manually import a WoW character by Name & Realm via Raider.IO"
+          >
+            <UserPlus size={15} />
+            <span>Import Toon</span>
+          </button>
           <button
             id="btn-forge-transmog"
             type="submit"
             className="btn-primary"
-            disabled={isEnhancingAi}
+            disabled={isEnhancingAi || characterAnchor.status === 'loading'}
           >
-            {isEnhancingAi ? <Sparkles size={16} /> : <Hammer size={16} />}
-            <span>{isEnhancingAi ? 'Forging…' : 'Forge Concepts'}</span>
+            {isEnhancingAi || characterAnchor.status === 'loading' ? (
+              <Sparkles size={16} />
+            ) : (
+              <Hammer size={16} />
+            )}
+            <span>
+              {characterAnchor.status === 'loading'
+                ? 'Lookup…'
+                : isEnhancingAi
+                  ? 'Forging…'
+                  : 'Forge Concepts'}
+            </span>
           </button>
         </div>
       </form>
+
+      {/* Collapsible Manual Armory Character Import Form */}
+      {importOpen && (
+        <form
+          className="armory-import-bar"
+          onSubmit={handleImportSubmit}
+          aria-label="Import Character from Raider.IO Armory"
+        >
+          <div className="armory-import-bar__fields">
+            <div className="intent-field">
+              <label htmlFor="armory-name-input">Character Name</label>
+              <input
+                id="armory-name-input"
+                type="text"
+                className="armory-text-input"
+                value={charNameInput}
+                onChange={(e) => setCharNameInput(e.target.value)}
+                placeholder="e.g. Tugwater"
+                required
+              />
+            </div>
+
+            <div className="intent-field">
+              <label htmlFor="armory-realm-input">Realm / Server</label>
+              <input
+                id="armory-realm-input"
+                type="text"
+                list="popular-wow-realms"
+                className="armory-text-input"
+                value={realmInput}
+                onChange={(e) => setRealmInput(e.target.value)}
+                placeholder="e.g. Moon Guard"
+                required
+              />
+              <datalist id="popular-wow-realms">
+                {POPULAR_REALMS.map((r) => (
+                  <option key={r} value={r} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="intent-field intent-field--compact">
+              <label htmlFor="armory-region-select">Region</label>
+              <select
+                id="armory-region-select"
+                value={regionInput}
+                onChange={(e) => setRegionInput(e.target.value as WowRegion)}
+              >
+                {REGIONS.map((reg) => (
+                  <option key={reg} value={reg}>
+                    {reg.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="armory-import-bar__actions">
+            <button id="btn-submit-armory-import" type="submit" className="btn-primary">
+              <UserCheck size={14} />
+              <span>Anchor Character Base</span>
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setImportOpen(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Active Character Anchor Banner (Shown ONLY in character-anchored mode) */}
+      {characterAnchor.status !== 'idle' && (
+        <div
+          id="character-anchor-card"
+          className={`character-anchor character-anchor--${characterAnchor.status}`}
+          role="status"
+        >
+          {characterAnchor.status === 'loading' && characterAnchor.reference && (
+            <div className="character-anchor__row">
+              <div className="character-anchor__left">
+                <Loader2 size={18} className="spin-icon" />
+                <div>
+                  <strong className="character-anchor__title">
+                    Resolving {characterAnchor.reference.name} on{' '}
+                    {characterAnchor.reference.realmName} (
+                    {characterAnchor.reference.region.toUpperCase()})…
+                  </strong>
+                  <span className="character-anchor__sub">
+                    Querying Raider.IO public Armory for race, body type, class, active spec &amp;
+                    equipped weapon layout
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="anchor-close-btn"
+                onClick={onDetachCharacter}
+                title="Cancel lookup and use General Prompt Mode"
+              >
+                <X size={14} />
+                <span>General Mode</span>
+              </button>
+            </div>
+          )}
+
+          {characterAnchor.status === 'resolved' && characterAnchor.profile && (
+            <div className="character-anchor__row">
+              <div className="character-anchor__left">
+                {characterAnchor.profile.thumbnailUrl ? (
+                  <img
+                    src={characterAnchor.profile.thumbnailUrl}
+                    alt={`${characterAnchor.profile.name} portrait`}
+                    className="character-anchor__avatar"
+                  />
+                ) : (
+                  <div className="character-anchor__avatar-fallback" aria-hidden="true">
+                    {characterAnchor.profile.name.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+
+                <div className="character-anchor__info">
+                  <div className="character-anchor__headline">
+                    <span className="mode-pill mode-pill--anchored">
+                      <UserCheck size={11} /> Armory Anchored
+                    </span>
+                    <strong className="character-anchor__title">
+                      {characterAnchor.profile.name} · {characterAnchor.profile.realmName} (
+                      {characterAnchor.profile.region.toUpperCase()})
+                    </strong>
+                    {characterAnchor.profile.guildName && (
+                      <span className="character-anchor__guild">
+                        &lt;{characterAnchor.profile.guildName}&gt;
+                      </span>
+                    )}
+                    {characterAnchor.profile.profileUrl && (
+                      <a
+                        href={characterAnchor.profile.profileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="character-anchor__link"
+                      >
+                        Raider.IO <ExternalLink size={11} />
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="character-anchor__meta">
+                    <span>
+                      Base: <strong>{characterAnchor.profile.raceName}</strong> ·{' '}
+                      {characterAnchor.profile.gender === 0 ? 'Male (Body 1)' : 'Female (Body 2)'} ·{' '}
+                      <strong>
+                        {characterAnchor.profile.activeSpecName}{' '}
+                        {characterAnchor.profile.className}
+                      </strong>{' '}
+                      · {characterAnchor.profile.faction}
+                    </span>
+                    {characterAnchor.profile.itemLevel && (
+                      <span className="meta-dot">· iLvl {characterAnchor.profile.itemLevel}</span>
+                    )}
+                    {characterAnchor.profile.equippedWeaponMode && (
+                      <span className="meta-dot">
+                        · Equipped:{' '}
+                        <strong>
+                          {formatWeaponModeLabel(characterAnchor.profile.equippedWeaponMode)}
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="character-anchor__controls">
+                <div className="region-switcher" role="group" aria-label="Switch Armory Region">
+                  {REGIONS.map((reg) => (
+                    <button
+                      key={reg}
+                      type="button"
+                      className={`region-btn ${activeRegion === reg ? 'region-btn--active' : ''}`}
+                      onClick={() => onChangeAnchorRegion(reg)}
+                    >
+                      {reg.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  id="btn-detach-character"
+                  type="button"
+                  className="anchor-close-btn"
+                  onClick={onDetachCharacter}
+                  title="Detach character and return to general prompt mode"
+                >
+                  <X size={14} />
+                  <span>Detach</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {(characterAnchor.status === 'not-found' || characterAnchor.status === 'error') && (
+            <div className="character-anchor__row">
+              <div className="character-anchor__left">
+                <AlertCircle size={17} className="anchor-warn-icon" />
+                <div className="character-anchor__info">
+                  <div className="character-anchor__headline">
+                    <span className="mode-pill mode-pill--fallback">
+                      <Shield size={11} /> General Fallback Active
+                    </span>
+                    {characterAnchor.reference && (
+                      <strong className="character-anchor__title">
+                        {characterAnchor.reference.name} · {characterAnchor.reference.realmName} (
+                        {characterAnchor.reference.region.toUpperCase()})
+                      </strong>
+                    )}
+                  </div>
+                  <span className="character-anchor__sub">
+                    {characterAnchor.errorMessage}
+                  </span>
+                </div>
+              </div>
+
+              <div className="character-anchor__controls">
+                <div className="region-switcher" role="group" aria-label="Try Different Region">
+                  {REGIONS.map((reg) => (
+                    <button
+                      key={reg}
+                      type="button"
+                      className={`region-btn ${activeRegion === reg ? 'region-btn--active' : ''}`}
+                      onClick={() => onChangeAnchorRegion(reg)}
+                    >
+                      {reg.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="anchor-close-btn"
+                  onClick={onRetryAnchor}
+                  title="Retry Raider.IO lookup"
+                >
+                  <RefreshCw size={13} />
+                  <span>Retry</span>
+                </button>
+                <button
+                  id="btn-dismiss-anchor-error"
+                  type="button"
+                  className="anchor-close-btn"
+                  onClick={onDetachCharacter}
+                  title="Dismiss and stay in general mode"
+                >
+                  <X size={14} />
+                  <span>Dismiss</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Preset Prompt Chips */}
       <div className="preset-row" aria-label="Curated Example Prompts">

@@ -121,16 +121,25 @@ function scoreItem(
     }
   }
 
-  // 6. Spec Weapon Mode Alignment
+  // 6. Spec & Live Armory Equipped Weapon Mode Alignment
   const specObj = parsed.wowClass.specs.find((s) => s.name === parsed.specName);
-  const mode = specObj?.weaponMode ?? parsed.wowClass.defaultWeaponMode;
+  const mode =
+    parsed.resolvedCharacter?.equippedWeaponMode ??
+    specObj?.weaponMode ??
+    parsed.wowClass.defaultWeaponMode;
   if (item.slot === 'mainHand') {
     if (mode === 'ranged' && item.visual.weaponStyle === 'bow') score += 30;
-    if (mode === 'mh-oh' && (item.visual.weaponStyle === 'fist-claw' || item.visual.weaponStyle === 'warhammer')) {
-      score += 14;
+    if (
+      mode === 'mh-oh' &&
+      (item.visual.weaponStyle === 'fist-claw' || item.visual.weaponStyle === 'warhammer')
+    ) {
+      score += 18;
     }
-    if (mode === '2h' && (item.visual.weaponStyle === 'storm-staff' || item.visual.weaponStyle === 'warhammer')) {
-      score += 10;
+    if (
+      mode === '2h' &&
+      (item.visual.weaponStyle === 'storm-staff' || item.visual.weaponStyle === 'warhammer')
+    ) {
+      score += 22;
     }
   }
 
@@ -138,8 +147,11 @@ function scoreItem(
 }
 
 function getSlotCandidates(slot: EquipSlot, parsed: ParsedPrompt): TransmogItem[] {
-  // Ranged classes (Hunter) using bows do not equip an off-hand shield/orb
-  if (slot === 'offHand' && parsed.wowClass.id === 3) {
+  // Ranged classes (Hunter) or Armory characters actively wielding a 2H weapon skip offHand
+  if (
+    slot === 'offHand' &&
+    (parsed.wowClass.id === 3 || parsed.resolvedCharacter?.equippedWeaponMode === '2h')
+  ) {
     return [];
   }
 
@@ -632,6 +644,12 @@ function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
 
   const slots = {} as Record<EquipSlot, SlotAssignment>;
   for (const slot of VISIBLE_SLOTS) {
+    if (
+      slot === 'offHand' &&
+      (parsed.wowClass.id === 3 || parsed.resolvedCharacter?.equippedWeaponMode === '2h')
+    ) {
+      continue;
+    }
     const explicitId = bestTier.itemIds[slot];
     let item = explicitId ? getItemById(explicitId) : undefined;
     if (!item) {

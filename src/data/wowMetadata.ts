@@ -1005,7 +1005,12 @@ export const EXAMPLE_PROMPTS: { label: string; prompt: string; tag: string }[] =
   {
     label: 'Dark Iron Lightning Shaman',
     prompt: 'create a lightning themed transmog for my dark iron elemental shaman',
-    tag: 'Signature',
+    tag: 'General',
+  },
+  {
+    label: 'Tugwater · Moon Guard',
+    prompt: 'create a lightning themed transmog for Tugwater on Moon Guard',
+    tag: 'Armory',
   },
   {
     label: 'Midnight Void Mage',
@@ -1033,14 +1038,9 @@ export const EXAMPLE_PROMPTS: { label: string; prompt: string; tag: string }[] =
     tag: 'Leather',
   },
   {
-    label: 'Fel Chaos Demon Hunter',
-    prompt: 'fel burning legion chaos transmog for a female night elf havoc demon hunter',
-    tag: 'Fel',
-  },
-  {
     label: 'Frost Shadow Rogue (No Tier)',
     prompt: 'frost glacial ice transmog for a female undead subtlety rogue',
-    tag: 'No Tier Test',
+    tag: 'No Tier',
   },
 ];
 

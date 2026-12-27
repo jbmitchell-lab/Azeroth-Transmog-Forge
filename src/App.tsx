@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApproachTabs } from './components/ApproachTabs';
 import { ForgeHeader } from './components/ForgeHeader';
 import { GeminiSettingsModal } from './components/GeminiSettingsModal';
@@ -7,6 +7,8 @@ import { PromptForgeBar } from './components/PromptForgeBar';
 import { DressingRoomCanvas } from './components/Sandbox3D/DressingRoomCanvas';
 import { WowheadExportPanel } from './components/WowheadExportPanel';
 import { THEME_PALETTES } from './data/wowMetadata';
+import { matchWowRealm, toRealmSlug } from './data/wowRealms';
+import { fetchCharacterFromRaiderIO } from './engine/armoryClient';
 import {
   computeApproachMetricsAndUrls,
   forgeTransmogOptions,
@@ -16,12 +18,20 @@ import {
   getSavedGeminiKey,
   saveGeminiKey,
 } from './engine/geminiBridge';
-import { parseTransmogPrompt } from './engine/queryParser';
+import {
+  extractCharacterReference,
+  parseTransmogPrompt,
+  type PromptOverrides,
+} from './engine/queryParser';
 import type {
   ApproachType,
+  CharacterAnchorState,
+  CharacterReference,
   EquipSlot,
   ForgeResult,
+  ResolvedCharacterProfile,
   TransmogItem,
+  WowRegion,
   WowTheme,
 } from './types/transmog';
 
@@ -34,6 +44,9 @@ export function App() {
     const initialParsed = parseTransmogPrompt(DEFAULT_PROMPT);
     return forgeTransmogOptions(initialParsed);
   });
+  const [characterAnchor, setCharacterAnchor] = useState<CharacterAnchorState>({
+    status: 'idle',
+  });
   const [activeApproachId, setActiveApproachId] =
     useState<ApproachType>('mixed-custom');
   const [selectedSlot, setSelectedSlot] = useState<EquipSlot | null>('shoulder');
@@ -45,19 +58,25 @@ export function App() {
   const [isEnhancingAi, setIsEnhancingAi] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
+  const armoryAbortRef = useRef<AbortController | null>(null);
+
   const activeApproach = useMemo(() => {
     const found = forgeResult.approaches.find((a) => a.id === activeApproachId);
     if (found && found.available) return found;
     return forgeResult.approaches[0];
   }, [forgeResult, activeApproachId]);
 
-  // Sync subtle CSS theme accent with the active theme palette
   useEffect(() => {
     const pal = THEME_PALETTES[forgeResult.parsed.primaryTheme];
     document.documentElement.style.setProperty('--theme-accent', pal.accentHex);
   }, [forgeResult.parsed.primaryTheme]);
 
-  // Recalculate Wowhead URLs & metrics when hideHead/hideBack toggles change
+  useEffect(() => {
+    return () => {
+      armoryAbortRef.current?.abort();
+    };
+  }, []);
+
   const displayApproach = useMemo(
     () =>
       computeApproachMetricsAndUrls(
@@ -69,19 +88,18 @@ export function App() {
     [activeApproach, forgeResult.parsed, hideHead, hideBack]
   );
 
-  const runForge = useCallback(
+  const synthesizeAndMaybeEnhance = useCallback(
     async (
       text: string,
-      overrides?: Parameters<typeof parseTransmogPrompt>[1],
+      overrides?: PromptOverrides,
+      resolvedProfile?: ResolvedCharacterProfile | null,
       keyOverride?: string
     ) => {
-      setStatusNotice(null);
-      const parsed = parseTransmogPrompt(text, overrides);
+      const parsed = parseTransmogPrompt(text, overrides, resolvedProfile);
       const baseResult = forgeTransmogOptions(parsed);
       setForgeResult(baseResult);
       setSelectedSlot('shoulder');
 
-      // If current approach is Approach 3 and it became unavailable for the new prompt, fall back to Approach 1
       const nextActive = baseResult.approaches.find((a) => a.id === activeApproachId);
       if (!nextActive || !nextActive.available) {
         setActiveApproachId('mixed-custom');
@@ -107,19 +125,187 @@ export function App() {
     [activeApproachId, geminiKey]
   );
 
-  const handleOverride = useCallback(
-    (patch: NonNullable<Parameters<typeof parseTransmogPrompt>[1]>) => {
-      const current = forgeResult.parsed;
-      runForge(promptInput, {
-        raceId: patch.raceId ?? current.race.id,
-        gender: patch.gender ?? current.gender,
-        classId: patch.classId ?? current.wowClass.id,
-        primaryTheme: patch.primaryTheme ?? current.primaryTheme,
-        includeLegacyIfEarned:
-          patch.includeLegacyIfEarned ?? current.includeLegacyIfEarned,
-      });
+  /**
+   * Resolves a CharacterReference via Option A (Raider.IO public Armory API),
+   * updating the base character identity cleanly or falling back gracefully.
+   */
+  const resolveCharacterAnchor = useCallback(
+    async (
+      ref: CharacterReference,
+      promptText: string,
+      overrides?: PromptOverrides
+    ) => {
+      armoryAbortRef.current?.abort();
+      const controller = new AbortController();
+      armoryAbortRef.current = controller;
+
+      setCharacterAnchor({ status: 'loading', reference: ref });
+
+      // Render an immediate optimistic general build while lookup runs
+      await synthesizeAndMaybeEnhance(promptText, overrides, null);
+
+      const outcome = await fetchCharacterFromRaiderIO(ref, controller.signal);
+      if (controller.signal.aborted) return;
+
+      if (outcome.ok) {
+        setCharacterAnchor({
+          status: 'resolved',
+          reference: ref,
+          profile: outcome.profile,
+        });
+        await synthesizeAndMaybeEnhance(promptText, overrides, outcome.profile);
+      } else {
+        setCharacterAnchor({
+          status: outcome.kind,
+          reference: ref,
+          errorMessage: outcome.message,
+        });
+      }
     },
-    [forgeResult.parsed, promptInput, runForge]
+    [synthesizeAndMaybeEnhance]
+  );
+
+  /**
+   * Main dual-mode entry point:
+   * - If the prompt mentions a validated "<Name> on <Realm>" or "<Name>-<Realm>", triggers Character-Anchored Armory lookup.
+   * - If a character is already pinned via manual Import and the new prompt is general, keeps that pinned character as the base.
+   * - Otherwise runs fast synchronous General Prompt mode with zero network calls.
+   */
+  const runForge = useCallback(
+    async (
+      text: string,
+      overrides?: PromptOverrides,
+      options?: { keyOverride?: string; forceGeneral?: boolean }
+    ) => {
+      setStatusNotice(null);
+
+      if (options?.forceGeneral) {
+        armoryAbortRef.current?.abort();
+        setCharacterAnchor({ status: 'idle' });
+        await synthesizeAndMaybeEnhance(text, overrides, null, options.keyOverride);
+        return;
+      }
+
+      const extracted = extractCharacterReference(text, overrides?.region);
+      if (extracted) {
+        const ref = extracted.reference;
+        // Reuse already-resolved profile immediately if same character+realm+region
+        if (
+          characterAnchor.status === 'resolved' &&
+          characterAnchor.profile &&
+          characterAnchor.profile.name.toLowerCase() === ref.name.toLowerCase() &&
+          characterAnchor.profile.realmSlug === ref.realmSlug &&
+          characterAnchor.profile.region === ref.region
+        ) {
+          await synthesizeAndMaybeEnhance(
+            text,
+            overrides,
+            characterAnchor.profile,
+            options?.keyOverride
+          );
+          return;
+        }
+
+        await resolveCharacterAnchor(ref, text, overrides);
+        return;
+      }
+
+      // No character mentioned in this prompt:
+      // If user clicked a general preset that specifies its own race/class or explicitly switched away,
+      // keep a resolved pinned character ONLY if they didn't type a different explicit race/class,
+      // or detach if the prompt came from an error state.
+      if (characterAnchor.status === 'resolved' && characterAnchor.profile) {
+        // Check if prompt explicitly names a different race/class (e.g. clicking another preset chip)
+        const probeGeneral = parseTransmogPrompt(text);
+        const promptMentionsOwnRaceOrClass =
+          probeGeneral.detectedSignals.some((s) => s.startsWith('Race:')) &&
+          (probeGeneral.race.id !== characterAnchor.profile.raceId ||
+            probeGeneral.wowClass.id !== characterAnchor.profile.classId);
+
+        if (promptMentionsOwnRaceOrClass) {
+          setCharacterAnchor({ status: 'idle' });
+          await synthesizeAndMaybeEnhance(text, overrides, null, options?.keyOverride);
+        } else {
+          await synthesizeAndMaybeEnhance(
+            text,
+            overrides,
+            characterAnchor.profile,
+            options?.keyOverride
+          );
+        }
+        return;
+      }
+
+      // Pure general prompt mode
+      if (characterAnchor.status !== 'idle') {
+        setCharacterAnchor({ status: 'idle' });
+      }
+      await synthesizeAndMaybeEnhance(text, overrides, null, options?.keyOverride);
+    },
+    [characterAnchor, resolveCharacterAnchor, synthesizeAndMaybeEnhance]
+  );
+
+  const handleImportCharacter = useCallback(
+    (name: string, realmRaw: string, region: WowRegion) => {
+      const matched = matchWowRealm(realmRaw);
+      const realmName = matched?.name ?? realmRaw.trim();
+      const realmSlug = matched?.slug ?? toRealmSlug(realmRaw);
+      const cleanName =
+        name.trim().charAt(0).toUpperCase() + name.trim().slice(1).toLowerCase();
+
+      const ref: CharacterReference = {
+        name: cleanName,
+        realmName,
+        realmSlug,
+        region,
+        matchedPhrase: `${cleanName} on ${realmName}`,
+      };
+
+      resolveCharacterAnchor(ref, promptInput);
+    },
+    [promptInput, resolveCharacterAnchor]
+  );
+
+  const handleChangeAnchorRegion = useCallback(
+    (newRegion: WowRegion) => {
+      const baseRef = characterAnchor.reference;
+      if (!baseRef) return;
+      const updatedRef: CharacterReference = { ...baseRef, region: newRegion };
+      resolveCharacterAnchor(updatedRef, promptInput);
+    },
+    [characterAnchor.reference, promptInput, resolveCharacterAnchor]
+  );
+
+  const handleRetryAnchor = useCallback(() => {
+    if (!characterAnchor.reference) return;
+    resolveCharacterAnchor(characterAnchor.reference, promptInput);
+  }, [characterAnchor.reference, promptInput, resolveCharacterAnchor]);
+
+  const handleDetachCharacter = useCallback(() => {
+    armoryAbortRef.current?.abort();
+    setCharacterAnchor({ status: 'idle' });
+    synthesizeAndMaybeEnhance(promptInput, undefined, null);
+  }, [promptInput, synthesizeAndMaybeEnhance]);
+
+  const handleOverride = useCallback(
+    (patch: PromptOverrides) => {
+      const current = forgeResult.parsed;
+      const activeProfile =
+        characterAnchor.status === 'resolved' ? characterAnchor.profile : null;
+      synthesizeAndMaybeEnhance(
+        promptInput,
+        {
+          raceId: patch.raceId ?? current.race.id,
+          gender: patch.gender ?? current.gender,
+          classId: patch.classId ?? current.wowClass.id,
+          primaryTheme: patch.primaryTheme ?? current.primaryTheme,
+          includeLegacyIfEarned:
+            patch.includeLegacyIfEarned ?? current.includeLegacyIfEarned,
+        },
+        activeProfile
+      );
+    },
+    [characterAnchor, forgeResult.parsed, promptInput, synthesizeAndMaybeEnhance]
   );
 
   const handleSwapSlotItem = useCallback(
@@ -168,7 +354,7 @@ export function App() {
     saveGeminiKey(newKey);
     setGeminiKey(newKey);
     if (newKey.trim()) {
-      runForge(promptInput, undefined, newKey);
+      runForge(promptInput, undefined, { keyOverride: newKey });
     } else {
       setForgeResult((prev) => ({
         ...prev,
@@ -186,12 +372,20 @@ export function App() {
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <main className="forge-main" style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+      <main
+        className="forge-main"
+        style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}
+      >
         <PromptForgeBar
           promptValue={promptInput}
           onPromptChange={setPromptInput}
           onSubmitPrompt={(text) => runForge(text)}
           parsed={forgeResult.parsed}
+          characterAnchor={characterAnchor}
+          onImportCharacter={handleImportCharacter}
+          onChangeAnchorRegion={handleChangeAnchorRegion}
+          onRetryAnchor={handleRetryAnchor}
+          onDetachCharacter={handleDetachCharacter}
           onOverrideRace={(raceId) => handleOverride({ raceId })}
           onOverrideGender={(gender) => handleOverride({ gender })}
           onOverrideClass={(classId) => handleOverride({ classId })}
