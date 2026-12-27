@@ -5,20 +5,19 @@
     "isRobe": false,
     "icon": "inv_helm_mail_raidshamanmythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      190,
-      62,
-      57
+      216,
+      40,
+      47
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
-      "cobalt"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#4ec0d6",
-    "iconSecondaryHex": "#387da0"
+    "iconPrimaryHex": "#496fa9",
+    "iconSecondaryHex": "#5ee9fc"
   },
   "147180": {
     "displayId": 160785,
@@ -26,20 +25,19 @@
     "isRobe": false,
     "icon": "inv_shoulder_mail_raidshamanmythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      279,
-      62,
-      36
+      216,
+      40,
+      41
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void",
-      "cobalt"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#6d2395",
-    "iconSecondaryHex": "#50819f"
+    "iconPrimaryHex": "#3e5f92",
+    "iconSecondaryHex": "#498cb7"
   },
   "147175": {
     "displayId": 160302,
@@ -47,20 +45,19 @@
     "isRobe": true,
     "icon": "inv_chest_mail_raidshamanmythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      266,
-      52,
-      48
+      216,
+      28,
+      30
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void",
-      "obsidian"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#703ab9",
-    "iconSecondaryHex": "#534e67"
+    "iconPrimaryHex": "#384963",
+    "iconSecondaryHex": "#2ebccf"
   },
   "147177": {
     "displayId": 160296,
@@ -68,20 +65,19 @@
     "isRobe": false,
     "icon": "inv_glove_mail_raidshamanmythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      275,
-      62,
-      42
+      216,
+      28,
+      30
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void",
-      "cobalt"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#7729ad",
-    "iconSecondaryHex": "#584385"
+    "iconPrimaryHex": "#384963",
+    "iconSecondaryHex": "#2ebccf"
   },
   "147179": {
     "displayId": 161305,
@@ -89,20 +85,19 @@
     "isRobe": false,
     "icon": "inv_pant_mail_raidshamanmythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      266,
-      44,
-      37
+      216,
+      28,
+      30
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void",
-      "cobalt"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#593589",
-    "iconSecondaryHex": "#7836b4"
+    "iconPrimaryHex": "#384963",
+    "iconSecondaryHex": "#2ebccf"
   },
   "147176": {
     "displayId": 160872,
@@ -112,18 +107,18 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      234,
-      38,
-      27
+      235,
+      42,
+      37
     ],
     "colorTags": [
       "cobalt",
       "blue",
       "azure",
-      "obsidian"
+      "bronze"
     ],
-    "iconPrimaryHex": "#2a2f5e",
-    "iconSecondaryHex": "#2f2968"
+    "iconPrimaryHex": "#373e86",
+    "iconSecondaryHex": "#2a2a68"
   },
   "147056": {
     "displayId": 160293,
@@ -133,17 +128,17 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      217,
-      39,
-      49
+      228,
+      40,
+      44
     ],
     "colorTags": [
       "cobalt",
       "blue",
       "azure"
     ],
-    "iconPrimaryHex": "#4d73af",
-    "iconSecondaryHex": "#4693bf"
+    "iconPrimaryHex": "#44569e",
+    "iconSecondaryHex": "#3a5180"
   },
   "147059": {
     "displayId": 158705,
@@ -151,20 +146,19 @@
     "isRobe": false,
     "icon": "inv_boot_plate_raidwarriormythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "emerald",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      78,
-      57,
-      34
+      41,
+      30,
+      18
     ],
     "colorTags": [
-      "emerald",
-      "green",
-      "fel",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown"
     ],
-    "iconPrimaryHex": "#698725",
-    "iconSecondaryHex": "#57472e"
+    "iconPrimaryHex": "#3c3320",
+    "iconSecondaryHex": "#352f1d"
   },
   "147055": {
     "displayId": 161670,
@@ -174,17 +168,18 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      22,
-      40,
-      32
+      24,
+      28,
+      23
     ],
     "colorTags": [
       "bronze",
       "copper",
-      "brown"
+      "brown",
+      "crimson"
     ],
-    "iconPrimaryHex": "#724931",
-    "iconSecondaryHex": "#65583e"
+    "iconPrimaryHex": "#4a372a",
+    "iconSecondaryHex": "#34261f"
   },
   "146986": {
     "displayId": 159019,
@@ -192,20 +187,19 @@
     "isRobe": false,
     "icon": "inv_boot_cloth_raidwarlockmythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "emerald",
     "paletteHsl": [
-      160,
-      78,
-      25
+      112,
+      31,
+      24
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
-      "emerald"
+      "emerald",
+      "green",
+      "fel"
     ],
-    "iconPrimaryHex": "#0e7150",
-    "iconSecondaryHex": "#1e4731"
+    "iconPrimaryHex": "#2f502a",
+    "iconSecondaryHex": "#224425"
   },
   "188608": {
     "displayId": 194996,
@@ -213,20 +207,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_mail_raidshamanmythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      279,
-      62,
-      36
+      24,
+      44,
+      29
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void",
-      "cobalt"
+      "bronze",
+      "copper",
+      "brown",
+      "emerald"
     ],
-    "iconPrimaryHex": "#6d2395",
-    "iconSecondaryHex": "#50819f"
+    "iconPrimaryHex": "#694329",
+    "iconSecondaryHex": "#806233"
   },
   "135658": {
     "displayId": 157604,
@@ -234,19 +228,20 @@
     "isRobe": false,
     "icon": "inv_helm_mail_raidshaman_q_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "cobalt",
     "paletteHsl": [
+      203,
       24,
-      83,
-      25
+      47
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown"
+      "cobalt",
+      "blue",
+      "azure",
+      "teal"
     ],
-    "iconPrimaryHex": "#77370b",
-    "iconSecondaryHex": "#9e6717"
+    "iconPrimaryHex": "#5b7f96",
+    "iconSecondaryHex": "#34455e"
   },
   "135660": {
     "displayId": 153731,
@@ -254,20 +249,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_mail_raidshaman_q_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "teal",
     "paletteHsl": [
-      24,
-      71,
-      27
+      199,
+      34,
+      34
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown",
-      "obsidian"
+      "teal",
+      "cyan",
+      "turquoise",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#743a14",
-    "iconSecondaryHex": "#b36d18"
+    "iconPrimaryHex": "#396174",
+    "iconSecondaryHex": "#272b3f"
   },
   "135655": {
     "displayId": 153850,
@@ -275,20 +270,20 @@
     "isRobe": true,
     "icon": "inv_chest_mail_raidshaman_q_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "teal",
     "paletteHsl": [
-      23,
-      77,
-      28
+      200,
+      26,
+      32
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown",
-      "obsidian"
+      "teal",
+      "cyan",
+      "turquoise",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#7d3a10",
-    "iconSecondaryHex": "#915d1a"
+    "iconPrimaryHex": "#3c5967",
+    "iconSecondaryHex": "#252d3b"
   },
   "135657": {
     "displayId": 153729,
@@ -296,20 +291,20 @@
     "isRobe": false,
     "icon": "inv_glove_mail_raidshaman_q_01",
     "weaponSubtype": null,
-    "colorFamily": "flame",
+    "colorFamily": "teal",
     "paletteHsl": [
-      35,
-      71,
-      32
+      199,
+      27,
+      34
     ],
     "colorTags": [
-      "orange",
-      "ember",
-      "amber",
-      "bronze"
+      "teal",
+      "cyan",
+      "turquoise",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#8b5b18",
-    "iconSecondaryHex": "#632f0f"
+    "iconPrimaryHex": "#3f5f6e",
+    "iconSecondaryHex": "#2a3241"
   },
   "135661": {
     "displayId": 686200,
@@ -317,20 +312,20 @@
     "isRobe": false,
     "icon": "inv_belt_mail_raidshaman_q_01",
     "weaponSubtype": null,
-    "colorFamily": "flame",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      21,
-      74,
+      201,
+      37,
       38
     ],
     "colorTags": [
-      "orange",
-      "ember",
-      "amber",
-      "crimson"
+      "cobalt",
+      "blue",
+      "azure",
+      "teal"
     ],
-    "iconPrimaryHex": "#a94c19",
-    "iconSecondaryHex": "#802a16"
+    "iconPrimaryHex": "#3e6d86",
+    "iconSecondaryHex": "#25293c"
   },
   "135659": {
     "displayId": 153735,
@@ -338,20 +333,20 @@
     "isRobe": false,
     "icon": "inv_robe_mail_raidshaman_q_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "teal",
     "paletteHsl": [
-      21,
-      57,
-      20
+      200,
+      30,
+      32
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown",
-      "crimson"
+      "teal",
+      "cyan",
+      "turquoise",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#512b16",
-    "iconSecondaryHex": "#3e1d16"
+    "iconPrimaryHex": "#3a5b6b",
+    "iconSecondaryHex": "#293240"
   },
   "135656": {
     "displayId": 153838,
@@ -359,20 +354,19 @@
     "isRobe": false,
     "icon": "inv_boot_mail_raidshaman_q_01",
     "weaponSubtype": null,
-    "colorFamily": "flame",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      22,
-      84,
-      32
+      202,
+      38,
+      26
     ],
     "colorTags": [
-      "orange",
-      "ember",
-      "amber",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#953f0d",
-    "iconSecondaryHex": "#613c24"
+    "iconPrimaryHex": "#2a4a5d",
+    "iconSecondaryHex": "#232c3b"
   },
   "135662": {
     "displayId": 153733,
@@ -380,20 +374,20 @@
     "isRobe": false,
     "icon": "inv_bracer_mail_raidshaman_q_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "teal",
     "paletteHsl": [
-      24,
-      67,
-      30
+      199,
+      27,
+      34
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown",
-      "obsidian"
+      "teal",
+      "cyan",
+      "turquoise",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#7e4219",
-    "iconSecondaryHex": "#ac6f1d"
+    "iconPrimaryHex": "#40606f",
+    "iconSecondaryHex": "#2a3341"
   },
   "148335": {
     "displayId": 164334,
@@ -401,20 +395,20 @@
     "isRobe": true,
     "icon": "inv_chest_mail_raidshamanmythic_s_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      37,
-      36,
-      46
+      6,
+      45,
+      33
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
+      "crimson",
+      "red",
+      "blood",
       "bronze"
     ],
-    "iconPrimaryHex": "#9f7e4a",
-    "iconSecondaryHex": "#756e51"
+    "iconPrimaryHex": "#7a352e",
+    "iconSecondaryHex": "#614435"
   },
   "148347": {
     "displayId": 163106,
@@ -422,20 +416,19 @@
     "isRobe": false,
     "icon": "inv_belt_mail_raidshamanmythic_s_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      38,
-      38,
-      42
+      5,
+      63,
+      30
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "crimson",
+      "red",
+      "blood"
     ],
-    "iconPrimaryHex": "#947643",
-    "iconSecondaryHex": "#28747e"
+    "iconPrimaryHex": "#7e251d",
+    "iconSecondaryHex": "#452723"
   },
   "31023": {
     "displayId": 45734,
@@ -445,18 +438,18 @@
     "weaponSubtype": null,
     "colorFamily": "teal",
     "paletteHsl": [
-      200,
-      45,
-      36
+      189,
+      85,
+      64
     ],
     "colorTags": [
       "teal",
       "cyan",
       "turquoise",
-      "cobalt"
+      "bronze"
     ],
-    "iconPrimaryHex": "#336b87",
-    "iconSecondaryHex": "#60c4d5"
+    "iconPrimaryHex": "#56daf1",
+    "iconSecondaryHex": "#465f60"
   },
   "161008": {
     "displayId": 685496,
@@ -466,9 +459,9 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      20,
-      47,
-      21
+      16,
+      17,
+      25
     ],
     "colorTags": [
       "bronze",
@@ -476,8 +469,8 @@
       "brown",
       "obsidian"
     ],
-    "iconPrimaryHex": "#4d2c1c",
-    "iconSecondaryHex": "#4d3e37"
+    "iconPrimaryHex": "#4c3c36",
+    "iconSecondaryHex": "#59463f"
   },
   "161009": {
     "displayId": 170352,
@@ -485,20 +478,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_armor_darkirondwarf_d_01",
     "weaponSubtype": null,
-    "colorFamily": "crimson",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      9,
-      36,
-      29
+      19,
+      21,
+      28
     ],
     "colorTags": [
-      "crimson",
-      "red",
-      "blood",
+      "bronze",
+      "copper",
+      "brown",
       "obsidian"
     ],
-    "iconPrimaryHex": "#663830",
-    "iconSecondaryHex": "#865942"
+    "iconPrimaryHex": "#554138",
+    "iconSecondaryHex": "#644c42"
   },
   "161010": {
     "displayId": 685494,
@@ -509,8 +502,8 @@
     "colorFamily": "bronze",
     "paletteHsl": [
       21,
-      43,
-      22
+      37,
+      18
     ],
     "colorTags": [
       "bronze",
@@ -518,8 +511,8 @@
       "brown",
       "obsidian"
     ],
-    "iconPrimaryHex": "#503120",
-    "iconSecondaryHex": "#3b2d27"
+    "iconPrimaryHex": "#3f291d",
+    "iconSecondaryHex": "#362822"
   },
   "161015": {
     "displayId": 685498,
@@ -529,17 +522,17 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      19,
-      52,
-      19
+      20,
+      32,
+      15
     ],
     "colorTags": [
       "bronze",
       "copper",
       "brown"
     ],
-    "iconPrimaryHex": "#492717",
-    "iconSecondaryHex": "#3f2115"
+    "iconPrimaryHex": "#32221a",
+    "iconSecondaryHex": "#2c1e17"
   },
   "161011": {
     "displayId": 685495,
@@ -547,20 +540,20 @@
     "isRobe": false,
     "icon": "inv_glove_armor_darkirondwarf_d_01",
     "weaponSubtype": null,
-    "colorFamily": "crimson",
+    "colorFamily": "flame",
     "paletteHsl": [
-      13,
-      56,
-      15
+      21,
+      85,
+      37
     ],
     "colorTags": [
-      "crimson",
-      "red",
-      "blood",
+      "orange",
+      "ember",
+      "amber",
       "obsidian"
     ],
-    "iconPrimaryHex": "#3c1a11",
-    "iconSecondaryHex": "#512e1d"
+    "iconPrimaryHex": "#b0460e",
+    "iconSecondaryHex": "#3a2f2e"
   },
   "161012": {
     "displayId": 171266,
@@ -570,9 +563,9 @@
     "weaponSubtype": null,
     "colorFamily": "crimson",
     "paletteHsl": [
-      8,
-      63,
-      18
+      14,
+      19,
+      22
     ],
     "colorTags": [
       "crimson",
@@ -580,8 +573,8 @@
       "blood",
       "obsidian"
     ],
-    "iconPrimaryHex": "#4b1911",
-    "iconSecondaryHex": "#592c19"
+    "iconPrimaryHex": "#44332e",
+    "iconSecondaryHex": "#503c36"
   },
   "161013": {
     "displayId": 685497,
@@ -589,19 +582,20 @@
     "isRobe": false,
     "icon": "inv_pant_armor_darkirondwarf_d_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "flame",
     "paletteHsl": [
       21,
-      41,
-      18
+      85,
+      37
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown"
+      "orange",
+      "ember",
+      "amber",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#40281b",
-    "iconSecondaryHex": "#332118"
+    "iconPrimaryHex": "#b0460e",
+    "iconSecondaryHex": "#3a2f2e"
   },
   "161014": {
     "displayId": 685493,
@@ -609,20 +603,20 @@
     "isRobe": false,
     "icon": "inv_boot_armor_darkirondwarf_d_01",
     "weaponSubtype": null,
-    "colorFamily": "obsidian",
+    "colorFamily": "flame",
     "paletteHsl": [
-      352,
-      7,
-      24
+      21,
+      85,
+      37
     ],
     "colorTags": [
-      "obsidian",
-      "black",
-      "charcoal",
-      "crimson"
+      "orange",
+      "ember",
+      "amber",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#403839",
-    "iconSecondaryHex": "#4b4243"
+    "iconPrimaryHex": "#b0460e",
+    "iconSecondaryHex": "#3a2f2e"
   },
   "200399": {
     "displayId": 660159,
@@ -630,31 +624,11 @@
     "isRobe": false,
     "icon": "inv_helm_mail_raidshamanprimalist_d_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
-    "paletteHsl": [
-      37,
-      48,
-      34
-    ],
-    "colorTags": [
-      "bronze",
-      "copper",
-      "brown"
-    ],
-    "iconPrimaryHex": "#7f5f2d",
-    "iconSecondaryHex": "#634630"
-  },
-  "200401": {
-    "displayId": 660002,
-    "inventoryType": 3,
-    "isRobe": false,
-    "icon": "inv_shoulder_mail_raidshamanprimalist_d_01",
-    "weaponSubtype": null,
     "colorFamily": "gold",
     "paletteHsl": [
-      39,
-      54,
-      37
+      36,
+      59,
+      44
     ],
     "colorTags": [
       "gold",
@@ -662,8 +636,29 @@
       "yellow",
       "bronze"
     ],
-    "iconPrimaryHex": "#926e2b",
-    "iconSecondaryHex": "#d9c332"
+    "iconPrimaryHex": "#b07c2e",
+    "iconSecondaryHex": "#633e23"
+  },
+  "200401": {
+    "displayId": 660002,
+    "inventoryType": 3,
+    "isRobe": false,
+    "icon": "inv_shoulder_mail_raidshamanprimalist_d_01",
+    "weaponSubtype": null,
+    "colorFamily": "flame",
+    "paletteHsl": [
+      35,
+      74,
+      45
+    ],
+    "colorTags": [
+      "orange",
+      "ember",
+      "amber",
+      "bronze"
+    ],
+    "iconPrimaryHex": "#c9811e",
+    "iconSecondaryHex": "#6c4425"
   },
   "200396": {
     "displayId": 660003,
@@ -673,18 +668,17 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      37,
-      45,
-      32
+      24,
+      29,
+      29
     ],
     "colorTags": [
       "bronze",
       "copper",
-      "brown",
-      "obsidian"
+      "brown"
     ],
-    "iconPrimaryHex": "#765a2d",
-    "iconSecondaryHex": "#5d4331"
+    "iconPrimaryHex": "#5e4534",
+    "iconSecondaryHex": "#513f35"
   },
   "200398": {
     "displayId": 660008,
@@ -694,17 +688,17 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      38,
-      55,
-      28
+      24,
+      29,
+      29
     ],
     "colorTags": [
       "bronze",
       "copper",
       "brown"
     ],
-    "iconPrimaryHex": "#6e5120",
-    "iconSecondaryHex": "#5e3e27"
+    "iconPrimaryHex": "#5e4534",
+    "iconSecondaryHex": "#513f35"
   },
   "200400": {
     "displayId": 660005,
@@ -712,20 +706,19 @@
     "isRobe": false,
     "icon": "inv_pant_mail_raidshamanprimalist_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      37,
-      62,
-      41
+      26,
+      41,
+      29
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown"
     ],
-    "iconPrimaryHex": "#a97727",
-    "iconSecondaryHex": "#6c4324"
+    "iconPrimaryHex": "#67452b",
+    "iconSecondaryHex": "#c68930"
   },
   "195517": {
     "displayId": 659396,
@@ -735,9 +728,9 @@
     "weaponSubtype": null,
     "colorFamily": "gold",
     "paletteHsl": [
-      50,
-      75,
-      45
+      38,
+      62,
+      41
     ],
     "colorTags": [
       "gold",
@@ -745,8 +738,8 @@
       "yellow",
       "bronze"
     ],
-    "iconPrimaryHex": "#cbad1d",
-    "iconSecondaryHex": "#6f5c1f"
+    "iconPrimaryHex": "#aa7a28",
+    "iconSecondaryHex": "#695233"
   },
   "195501": {
     "displayId": 661291,
@@ -754,20 +747,20 @@
     "isRobe": false,
     "icon": "inv_belt_leather_raiddemonhunterprimalist_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      56,
-      68,
-      41
+      32,
+      20,
+      42
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "silver"
+      "bronze",
+      "copper",
+      "brown",
+      "violet"
     ],
-    "iconPrimaryHex": "#b0a622",
-    "iconSecondaryHex": "#9a8868"
+    "iconPrimaryHex": "#806c55",
+    "iconSecondaryHex": "#6a503c"
   },
   "202149": {
     "displayId": 660093,
@@ -775,20 +768,19 @@
     "isRobe": false,
     "icon": "inv_bracer_plate_raidwarriorprimalist_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      53,
-      66,
-      31
+      27,
+      33,
+      24
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown"
     ],
-    "iconPrimaryHex": "#84781b",
-    "iconSecondaryHex": "#765843"
+    "iconPrimaryHex": "#513b29",
+    "iconSecondaryHex": "#533e2b"
   },
   "199450": {
     "displayId": 661654,
@@ -796,20 +788,20 @@
     "isRobe": false,
     "icon": "inv_cape_plate_dragonpvp_d_01",
     "weaponSubtype": null,
-    "colorFamily": "crimson",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      5,
-      59,
-      28
+      211,
+      15,
+      27
     ],
     "colorTags": [
-      "crimson",
-      "red",
-      "blood",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#70241d",
-    "iconSecondaryHex": "#82522f"
+    "iconPrimaryHex": "#3a444f",
+    "iconSecondaryHex": "#44505d"
   },
   "195482": {
     "displayId": 659079,
@@ -817,20 +809,20 @@
     "isRobe": false,
     "icon": "inv_cape_leather_raidmonkprimalist_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "flame",
     "paletteHsl": [
-      38,
-      31,
-      49
+      35,
+      52,
+      58
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
+      "orange",
+      "ember",
+      "amber",
       "bronze"
     ],
-    "iconPrimaryHex": "#a48756",
-    "iconSecondaryHex": "#6a4b33"
+    "iconPrimaryHex": "#cb9d5b",
+    "iconSecondaryHex": "#b18156"
   },
   "200390": {
     "displayId": 659835,
@@ -838,20 +830,20 @@
     "isRobe": false,
     "icon": "inv_mail_raidhunterprimalist_d_01_helm",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "flame",
     "paletteHsl": [
-      199,
-      34,
+      25,
+      80,
       41
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
+      "orange",
+      "ember",
+      "amber",
       "cobalt"
     ],
-    "iconPrimaryHex": "#44748b",
-    "iconSecondaryHex": "#398b9d"
+    "iconPrimaryHex": "#bb5b15",
+    "iconSecondaryHex": "#3b3233"
   },
   "200392": {
     "displayId": 659840,
@@ -859,20 +851,20 @@
     "isRobe": false,
     "icon": "inv_mail_raidhunterprimalist_d_01_shoulder",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "gold",
     "paletteHsl": [
-      187,
-      72,
-      58
+      49,
+      77,
+      59
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
+      "gold",
+      "gilded",
+      "yellow",
       "cobalt"
     ],
-    "iconPrimaryHex": "#48cfe1",
-    "iconSecondaryHex": "#2884b3"
+    "iconPrimaryHex": "#e7ca44",
+    "iconSecondaryHex": "#b68229"
   },
   "200387": {
     "displayId": 659571,
@@ -880,20 +872,20 @@
     "isRobe": false,
     "icon": "inv_mail_raidhunterprimalist_d_01_chest",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "flame",
     "paletteHsl": [
-      190,
-      53,
-      49
+      24,
+      62,
+      33
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
-      "cobalt"
+      "orange",
+      "ember",
+      "amber",
+      "bronze"
     ],
-    "iconPrimaryHex": "#3babc1",
-    "iconSecondaryHex": "#3488b8"
+    "iconPrimaryHex": "#8a4b20",
+    "iconSecondaryHex": "#b17d35"
   },
   "200389": {
     "displayId": 659614,
@@ -901,20 +893,20 @@
     "isRobe": false,
     "icon": "inv_mail_raidhunterprimalist_d_01_glove",
     "weaponSubtype": null,
-    "colorFamily": "cobalt",
+    "colorFamily": "flame",
     "paletteHsl": [
-      200,
-      44,
-      37
+      24,
+      62,
+      33
     ],
     "colorTags": [
-      "cobalt",
-      "blue",
-      "azure",
-      "teal"
+      "orange",
+      "ember",
+      "amber",
+      "bronze"
     ],
-    "iconPrimaryHex": "#346b87",
-    "iconSecondaryHex": "#3197aa"
+    "iconPrimaryHex": "#8a4b20",
+    "iconSecondaryHex": "#b17d35"
   },
   "200391": {
     "displayId": 659573,
@@ -922,20 +914,20 @@
     "isRobe": false,
     "icon": "inv_mail_raidhunterprimalist_d_01_pant",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "flame",
     "paletteHsl": [
-      38,
-      17,
-      35
+      24,
+      62,
+      33
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown",
-      "obsidian"
+      "orange",
+      "ember",
+      "amber",
+      "bronze"
     ],
-    "iconPrimaryHex": "#675c49",
-    "iconSecondaryHex": "#284455"
+    "iconPrimaryHex": "#8a4b20",
+    "iconSecondaryHex": "#b17d35"
   },
   "200388": {
     "displayId": 659574,
@@ -943,20 +935,20 @@
     "isRobe": false,
     "icon": "inv_mail_raidhunterprimalist_d_01_boot",
     "weaponSubtype": null,
-    "colorFamily": "cobalt",
+    "colorFamily": "flame",
     "paletteHsl": [
-      203,
-      45,
-      25
+      24,
+      62,
+      33
     ],
     "colorTags": [
-      "cobalt",
-      "blue",
-      "azure",
-      "obsidian"
+      "orange",
+      "ember",
+      "amber",
+      "bronze"
     ],
-    "iconPrimaryHex": "#24485e",
-    "iconSecondaryHex": "#304048"
+    "iconPrimaryHex": "#8a4b20",
+    "iconSecondaryHex": "#b17d35"
   },
   "229262": {
     "displayId": 692896,
@@ -964,20 +956,20 @@
     "isRobe": false,
     "icon": "inv_helm_mail_raidshamangoblin_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      51,
-      45,
-      62
+      10,
+      67,
+      38
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "steel"
+      "crimson",
+      "red",
+      "blood",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#c9bc71",
-    "iconSecondaryHex": "#878268"
+    "iconPrimaryHex": "#a33620",
+    "iconSecondaryHex": "#d1561b"
   },
   "229260": {
     "displayId": 692838,
@@ -985,20 +977,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_mail_raidshamangoblin_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      39,
-      29,
-      47
+      9,
+      66,
+      36
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "crimson",
+      "red",
+      "blood",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#9b8255",
-    "iconSecondaryHex": "#b9ae69"
+    "iconPrimaryHex": "#9a3220",
+    "iconSecondaryHex": "#581c20"
   },
   "229265": {
     "displayId": 692839,
@@ -1006,20 +998,19 @@
     "isRobe": true,
     "icon": "inv_chest_mail_raidshamangoblin_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      39,
-      37,
-      38
+      7,
+      65,
+      36
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "crimson",
+      "red",
+      "blood"
     ],
-    "iconPrimaryHex": "#856c3d",
-    "iconSecondaryHex": "#6a5837"
+    "iconPrimaryHex": "#982e20",
+    "iconSecondaryHex": "#d65a1a"
   },
   "229263": {
     "displayId": 692845,
@@ -1027,20 +1018,19 @@
     "isRobe": false,
     "icon": "inv_glove_mail_raidshamangoblin_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      52,
-      40,
-      39
+      7,
+      65,
+      36
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "crimson",
+      "red",
+      "blood"
     ],
-    "iconPrimaryHex": "#8b803b",
-    "iconSecondaryHex": "#756140"
+    "iconPrimaryHex": "#982e20",
+    "iconSecondaryHex": "#d65a1a"
   },
   "229261": {
     "displayId": 692841,
@@ -1048,20 +1038,20 @@
     "isRobe": false,
     "icon": "inv_pants_mail_raidshamangoblin_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      55,
-      38,
-      29
+      8,
+      67,
+      37
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "crimson",
+      "red",
+      "blood",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#66612e",
-    "iconSecondaryHex": "#3c3424"
+    "iconPrimaryHex": "#9c301f",
+    "iconSecondaryHex": "#cf4e19"
   },
   "220699": {
     "displayId": 672221,
@@ -1071,18 +1061,18 @@
     "weaponSubtype": null,
     "colorFamily": "crimson",
     "paletteHsl": [
-      10,
-      65,
-      31
+      8,
+      91,
+      55
     ],
     "colorTags": [
       "crimson",
       "red",
       "blood",
-      "obsidian"
+      "violet"
     ],
-    "iconPrimaryHex": "#832e1c",
-    "iconSecondaryHex": "#543a39"
+    "iconPrimaryHex": "#f54026",
+    "iconSecondaryHex": "#f9853e"
   },
   "220701": {
     "displayId": 671809,
@@ -1092,18 +1082,18 @@
     "weaponSubtype": null,
     "colorFamily": "crimson",
     "paletteHsl": [
-      11,
-      59,
-      31
+      348,
+      46,
+      20
     ],
     "colorTags": [
       "crimson",
       "red",
       "blood",
-      "obsidian"
+      "violet"
     ],
-    "iconPrimaryHex": "#7d3120",
-    "iconSecondaryHex": "#412025"
+    "iconPrimaryHex": "#491b24",
+    "iconSecondaryHex": "#281d23"
   },
   "220695": {
     "displayId": 671810,
@@ -1114,17 +1104,17 @@
     "colorFamily": "crimson",
     "paletteHsl": [
       6,
-      65,
-      45
+      79,
+      52
     ],
     "colorTags": [
       "crimson",
       "red",
       "blood",
-      "obsidian"
+      "violet"
     ],
-    "iconPrimaryHex": "#bb3728",
-    "iconSecondaryHex": "#822b31"
+    "iconPrimaryHex": "#e53422",
+    "iconSecondaryHex": "#8d1b22"
   },
   "220697": {
     "displayId": 671816,
@@ -1134,17 +1124,17 @@
     "weaponSubtype": null,
     "colorFamily": "crimson",
     "paletteHsl": [
-      350,
-      41,
-      25
+      351,
+      40,
+      22
     ],
     "colorTags": [
       "crimson",
       "red",
       "blood"
     ],
-    "iconPrimaryHex": "#5b262f",
-    "iconSecondaryHex": "#4c232a"
+    "iconPrimaryHex": "#502229",
+    "iconSecondaryHex": "#452026"
   },
   "220702": {
     "displayId": 686031,
@@ -1152,20 +1142,20 @@
     "isRobe": false,
     "icon": "inv_belt_armor_gryphonrider_d_01_dark",
     "weaponSubtype": null,
-    "colorFamily": "crimson",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      8,
-      68,
-      42
+      20,
+      28,
+      19
     ],
     "colorTags": [
-      "crimson",
-      "red",
-      "blood",
-      "obsidian"
+      "bronze",
+      "copper",
+      "brown",
+      "violet"
     ],
-    "iconPrimaryHex": "#b23622",
-    "iconSecondaryHex": "#412e30"
+    "iconPrimaryHex": "#3d2b22",
+    "iconSecondaryHex": "#57261a"
   },
   "220698": {
     "displayId": 671815,
@@ -1175,18 +1165,18 @@
     "weaponSubtype": null,
     "colorFamily": "crimson",
     "paletteHsl": [
-      11,
-      68,
-      29
+      6,
+      79,
+      52
     ],
     "colorTags": [
       "crimson",
       "red",
       "blood",
-      "obsidian"
+      "violet"
     ],
-    "iconPrimaryHex": "#7c2a18",
-    "iconSecondaryHex": "#442b2c"
+    "iconPrimaryHex": "#e53422",
+    "iconSecondaryHex": "#8d1b22"
   },
   "220696": {
     "displayId": 671813,
@@ -1196,18 +1186,18 @@
     "weaponSubtype": null,
     "colorFamily": "crimson",
     "paletteHsl": [
-      12,
-      67,
-      32
+      6,
+      79,
+      52
     ],
     "colorTags": [
       "crimson",
       "red",
       "blood",
-      "obsidian"
+      "violet"
     ],
-    "iconPrimaryHex": "#88301b",
-    "iconSecondaryHex": "#382b2f"
+    "iconPrimaryHex": "#e53422",
+    "iconSecondaryHex": "#8d1b22"
   },
   "220703": {
     "displayId": 673143,
@@ -1217,17 +1207,18 @@
     "weaponSubtype": null,
     "colorFamily": "crimson",
     "paletteHsl": [
-      10,
-      46,
-      23
+      11,
+      31,
+      14
     ],
     "colorTags": [
       "crimson",
       "red",
-      "blood"
+      "blood",
+      "bronze"
     ],
-    "iconPrimaryHex": "#54281f",
-    "iconSecondaryHex": "#412520"
+    "iconPrimaryHex": "#2e1c18",
+    "iconSecondaryHex": "#3c2a22"
   },
   "212011": {
     "displayId": 682689,
@@ -1235,19 +1226,20 @@
     "isRobe": false,
     "icon": "inv_helm_mail_raidshamannerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "cobalt",
+    "colorFamily": "teal",
     "paletteHsl": [
-      218,
-      40,
-      44
+      199,
+      34,
+      43
     ],
     "colorTags": [
-      "cobalt",
-      "blue",
-      "azure"
+      "teal",
+      "cyan",
+      "turquoise",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#43639b",
-    "iconSecondaryHex": "#5b95ba"
+    "iconPrimaryHex": "#497b93",
+    "iconSecondaryHex": "#40516b"
   },
   "212009": {
     "displayId": 682690,
@@ -1257,17 +1249,18 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      216,
-      41,
-      47
+      205,
+      49,
+      36
     ],
     "colorTags": [
       "cobalt",
       "blue",
-      "azure"
+      "azure",
+      "steel"
     ],
-    "iconPrimaryHex": "#476fab",
-    "iconSecondaryHex": "#56a4d3"
+    "iconPrimaryHex": "#2e6288",
+    "iconSecondaryHex": "#254062"
   },
   "212014": {
     "displayId": 682698,
@@ -1277,9 +1270,9 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      231,
-      30,
-      45
+      232,
+      31,
+      36
     ],
     "colorTags": [
       "cobalt",
@@ -1287,8 +1280,8 @@
       "azure",
       "violet"
     ],
-    "iconPrimaryHex": "#505a94",
-    "iconSecondaryHex": "#433d6f"
+    "iconPrimaryHex": "#40487a",
+    "iconSecondaryHex": "#2d4362"
   },
   "212012": {
     "displayId": 682696,
@@ -1298,17 +1291,18 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      218,
-      41,
-      38
+      232,
+      31,
+      36
     ],
     "colorTags": [
       "cobalt",
       "blue",
-      "azure"
+      "azure",
+      "violet"
     ],
-    "iconPrimaryHex": "#3a5789",
-    "iconSecondaryHex": "#4a5797"
+    "iconPrimaryHex": "#40487a",
+    "iconSecondaryHex": "#2d4362"
   },
   "212010": {
     "displayId": 685554,
@@ -1318,18 +1312,18 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      248,
-      36,
-      26
+      232,
+      31,
+      36
     ],
     "colorTags": [
       "cobalt",
       "blue",
       "azure",
-      "steel"
+      "violet"
     ],
-    "iconPrimaryHex": "#312b5b",
-    "iconSecondaryHex": "#435c81"
+    "iconPrimaryHex": "#40487a",
+    "iconSecondaryHex": "#2d4362"
   },
   "249979": {
     "displayId": 725731,
@@ -1337,20 +1331,19 @@
     "isRobe": false,
     "icon": "inv_helm_mail_raidshamanmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      39,
-      53,
-      39
+      10,
+      70,
+      28
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "crimson",
+      "red",
+      "blood"
     ],
-    "iconPrimaryHex": "#97732f",
-    "iconSecondaryHex": "#cfbb4d"
+    "iconPrimaryHex": "#782515",
+    "iconSecondaryHex": "#b3470c"
   },
   "249977": {
     "displayId": 725875,
@@ -1358,20 +1351,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_mail_raidshamanmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      38,
-      66,
-      48
+      9,
+      76,
+      28
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "crimson",
+      "red",
+      "blood",
+      "orange"
     ],
-    "iconPrimaryHex": "#ca9029",
-    "iconSecondaryHex": "#efd548"
+    "iconPrimaryHex": "#7d2111",
+    "iconSecondaryHex": "#b64709"
   },
   "249982": {
     "displayId": 725626,
@@ -1379,20 +1372,20 @@
     "isRobe": true,
     "icon": "inv_robe_mail_raidshamanmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      40,
-      37,
-      45
+      10,
+      68,
+      29
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "crimson",
+      "red",
+      "blood",
+      "violet"
     ],
-    "iconPrimaryHex": "#9c7f47",
-    "iconSecondaryHex": "#d1bf62"
+    "iconPrimaryHex": "#7c2918",
+    "iconSecondaryHex": "#af4a0e"
   },
   "249980": {
     "displayId": 725264,
@@ -1400,20 +1393,20 @@
     "isRobe": false,
     "icon": "inv_glove_mail_raidshamanmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      41,
-      72,
-      40
+      10,
+      68,
+      29
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "crimson",
+      "red",
+      "blood",
+      "violet"
     ],
-    "iconPrimaryHex": "#ae801c",
-    "iconSecondaryHex": "#745737"
+    "iconPrimaryHex": "#7c2918",
+    "iconSecondaryHex": "#af4a0e"
   },
   "249978": {
     "displayId": 725231,
@@ -1421,20 +1414,20 @@
     "isRobe": false,
     "icon": "inv_pant_mail_raidshamanmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      41,
-      72,
+      10,
+      68,
       29
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown",
-      "crimson"
+      "crimson",
+      "red",
+      "blood",
+      "violet"
     ],
-    "iconPrimaryHex": "#7f5d15",
-    "iconSecondaryHex": "#593822"
+    "iconPrimaryHex": "#7c2918",
+    "iconSecondaryHex": "#af4a0e"
   },
   "249319": {
     "displayId": 724903,
@@ -1444,18 +1437,18 @@
     "weaponSubtype": null,
     "colorFamily": "gold",
     "paletteHsl": [
+      36,
       37,
-      50,
-      42
+      44
     ],
     "colorTags": [
       "gold",
       "gilded",
       "yellow",
-      "emerald"
+      "bronze"
     ],
-    "iconPrimaryHex": "#9f7635",
-    "iconSecondaryHex": "#796f39"
+    "iconPrimaryHex": "#9a7946",
+    "iconSecondaryHex": "#8e6f40"
   },
   "249320": {
     "displayId": 723683,
@@ -1465,17 +1458,17 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      37,
-      38,
-      35
+      35,
+      41,
+      30
     ],
     "colorTags": [
       "bronze",
       "copper",
       "brown"
     ],
-    "iconPrimaryHex": "#7a6037",
-    "iconSecondaryHex": "#64553b"
+    "iconPrimaryHex": "#6b512d",
+    "iconSecondaryHex": "#514230"
   },
   "260372": {
     "displayId": 720014,
@@ -1483,20 +1476,20 @@
     "isRobe": false,
     "icon": "inv_boot_leather_raidroguemidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      173,
-      56,
-      37
+      6,
+      43,
+      23
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
-      "crimson"
+      "crimson",
+      "red",
+      "blood",
+      "bronze"
     ],
-    "iconPrimaryHex": "#2a9487",
-    "iconSecondaryHex": "#313935"
+    "iconPrimaryHex": "#552722",
+    "iconSecondaryHex": "#6b5444"
   },
   "260377": {
     "displayId": 722656,
@@ -1504,20 +1497,20 @@
     "isRobe": false,
     "icon": "inv_plate_raiddeathknightmidnight_d_01_boot",
     "weaponSubtype": null,
-    "colorFamily": "cobalt",
+    "colorFamily": "teal",
     "paletteHsl": [
-      203,
-      57,
-      35
+      199,
+      50,
+      64
     ],
     "colorTags": [
-      "cobalt",
-      "blue",
-      "azure",
-      "bronze"
+      "teal",
+      "cyan",
+      "turquoise",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#26638a",
-    "iconSecondaryHex": "#462f23"
+    "iconPrimaryHex": "#75b4d1",
+    "iconSecondaryHex": "#4c6175"
   },
   "260371": {
     "displayId": 724181,
@@ -1527,17 +1520,18 @@
     "weaponSubtype": null,
     "colorFamily": "emerald",
     "paletteHsl": [
-      70,
-      55,
-      46
+      72,
+      77,
+      43
     ],
     "colorTags": [
       "emerald",
       "green",
-      "fel"
+      "fel",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#a2b735",
-    "iconSecondaryHex": "#759b34"
+    "iconPrimaryHex": "#9fc019",
+    "iconSecondaryHex": "#7fa516"
   },
   "147162": {
     "displayId": 161644,
@@ -1547,17 +1541,18 @@
     "weaponSubtype": null,
     "colorFamily": "gold",
     "paletteHsl": [
-      54,
-      65,
-      48
+      38,
+      62,
+      41
     ],
     "colorTags": [
       "gold",
       "gilded",
-      "yellow"
+      "yellow",
+      "bronze"
     ],
-    "iconPrimaryHex": "#c8b92b",
-    "iconSecondaryHex": "#b0a131"
+    "iconPrimaryHex": "#a97a27",
+    "iconSecondaryHex": "#886332"
   },
   "147157": {
     "displayId": 158625,
@@ -1567,9 +1562,9 @@
     "weaponSubtype": null,
     "colorFamily": "gold",
     "paletteHsl": [
-      51,
-      46,
-      40
+      40,
+      73,
+      29
     ],
     "colorTags": [
       "gold",
@@ -1577,8 +1572,8 @@
       "yellow",
       "bronze"
     ],
-    "iconPrimaryHex": "#968838",
-    "iconSecondaryHex": "#6c6143"
+    "iconPrimaryHex": "#825e14",
+    "iconSecondaryHex": "#ad8f17"
   },
   "147159": {
     "displayId": 164281,
@@ -1588,9 +1583,9 @@
     "weaponSubtype": null,
     "colorFamily": "gold",
     "paletteHsl": [
-      54,
-      50,
-      47
+      40,
+      73,
+      29
     ],
     "colorTags": [
       "gold",
@@ -1598,8 +1593,8 @@
       "yellow",
       "bronze"
     ],
-    "iconPrimaryHex": "#b5a93c",
-    "iconSecondaryHex": "#7e6530"
+    "iconPrimaryHex": "#825e14",
+    "iconSecondaryHex": "#ad8f17"
   },
   "147161": {
     "displayId": 158626,
@@ -1609,9 +1604,9 @@
     "weaponSubtype": null,
     "colorFamily": "gold",
     "paletteHsl": [
-      54,
-      48,
-      39
+      40,
+      73,
+      29
     ],
     "colorTags": [
       "gold",
@@ -1619,8 +1614,8 @@
       "yellow",
       "bronze"
     ],
-    "iconPrimaryHex": "#958b34",
-    "iconSecondaryHex": "#746b38"
+    "iconPrimaryHex": "#825e14",
+    "iconSecondaryHex": "#ad8f17"
   },
   "147158": {
     "displayId": 158672,
@@ -1631,17 +1626,17 @@
     "colorFamily": "gold",
     "paletteHsl": [
       38,
-      41,
-      44
+      61,
+      38
     ],
     "colorTags": [
       "gold",
       "gilded",
       "yellow",
-      "bronze"
+      "silver"
     ],
-    "iconPrimaryHex": "#9d7c41",
-    "iconSecondaryHex": "#9c8a2f"
+    "iconPrimaryHex": "#9d7126",
+    "iconSecondaryHex": "#997c51"
   },
   "211993": {
     "displayId": 681306,
@@ -1649,20 +1644,20 @@
     "isRobe": false,
     "icon": "inv_plate_raidpaladinnerubian_d_01_helm",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      39,
-      28,
-      49
+      231,
+      25,
+      39
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure",
+      "steel"
     ],
-    "iconPrimaryHex": "#a1885b",
-    "iconSecondaryHex": "#8c7556"
+    "iconPrimaryHex": "#4a517b",
+    "iconSecondaryHex": "#46495d"
   },
   "211991": {
     "displayId": 681233,
@@ -1670,20 +1665,19 @@
     "isRobe": false,
     "icon": "inv_plate_raidpaladinnerubian_d_01_shoulder",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      50,
-      44,
-      58
+      219,
+      33,
+      55
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#c3b465",
-    "iconSecondaryHex": "#a68954"
+    "iconPrimaryHex": "#6580b2",
+    "iconSecondaryHex": "#7ea9c5"
   },
   "211996": {
     "displayId": 681234,
@@ -1691,20 +1685,20 @@
     "isRobe": false,
     "icon": "inv_plate_raidpaladinnerubian_d_01_chest",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      39,
-      30,
-      54
+      230,
+      29,
+      34
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown",
-      "gold"
+      "cobalt",
+      "blue",
+      "azure",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#ad9567",
-    "iconSecondaryHex": "#d2c383"
+    "iconPrimaryHex": "#3e4670",
+    "iconSecondaryHex": "#5b75ac"
   },
   "211994": {
     "displayId": 681239,
@@ -1712,19 +1706,20 @@
     "isRobe": false,
     "icon": "inv_plate_raidpaladinnerubian_d_01_glove",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      39,
-      24,
-      49
+      230,
+      29,
+      34
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown"
+      "cobalt",
+      "blue",
+      "azure",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#9c875f",
-    "iconSecondaryHex": "#8f7c58"
+    "iconPrimaryHex": "#3e4670",
+    "iconSecondaryHex": "#5b75ac"
   },
   "211992": {
     "displayId": 681236,
@@ -1732,20 +1727,20 @@
     "isRobe": false,
     "icon": "inv_plate_raidpaladinnerubian_d_01_pant",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      38,
-      27,
-      47
+      230,
+      29,
+      34
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#978057",
-    "iconSecondaryHex": "#604734"
+    "iconPrimaryHex": "#3e4670",
+    "iconSecondaryHex": "#5b75ac"
   },
   "202452": {
     "displayId": 666088,
@@ -1753,20 +1748,20 @@
     "isRobe": false,
     "icon": "inv_helm_plate_raidpaladindragon_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      38,
-      36,
-      52
+      22,
+      28,
+      33
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown",
+      "orange"
     ],
-    "iconPrimaryHex": "#b08f58",
-    "iconSecondaryHex": "#ab8e5e"
+    "iconPrimaryHex": "#6d4f3d",
+    "iconSecondaryHex": "#a2855f"
   },
   "202450": {
     "displayId": 666854,
@@ -1774,20 +1769,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_raidpaladindragon_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      37,
-      37,
-      56
+      23,
+      28,
+      36
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown",
+      "orange"
     ],
-    "iconPrimaryHex": "#b99966",
-    "iconSecondaryHex": "#966d4d"
+    "iconPrimaryHex": "#765642",
+    "iconSecondaryHex": "#b6986c"
   },
   "249961": {
     "displayId": 726037,
@@ -1795,19 +1790,20 @@
     "isRobe": false,
     "icon": "inv_helm_plate_raidpaladinmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      38,
-      29,
-      55
+      356,
+      71,
+      34
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown"
+      "crimson",
+      "red",
+      "blood",
+      "orange"
     ],
-    "iconPrimaryHex": "#ad9469",
-    "iconSecondaryHex": "#755642"
+    "iconPrimaryHex": "#961922",
+    "iconSecondaryHex": "#a32e26"
   },
   "249959": {
     "displayId": 726048,
@@ -1815,20 +1811,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_plate_raidpaladinmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      40,
-      29,
-      56
+      9,
+      41,
+      23
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown",
-      "crimson"
+      "crimson",
+      "red",
+      "blood",
+      "bronze"
     ],
-    "iconPrimaryHex": "#b09a6f",
-    "iconSecondaryHex": "#7e5d49"
+    "iconPrimaryHex": "#522922",
+    "iconSecondaryHex": "#8d1923"
   },
   "249964": {
     "displayId": 725943,
@@ -1839,8 +1835,8 @@
     "colorFamily": "bronze",
     "paletteHsl": [
       22,
-      28,
-      34
+      31,
+      36
     ],
     "colorTags": [
       "bronze",
@@ -1848,8 +1844,8 @@
       "brown",
       "crimson"
     ],
-    "iconPrimaryHex": "#70513f",
-    "iconSecondaryHex": "#5e2d27"
+    "iconPrimaryHex": "#77543f",
+    "iconSecondaryHex": "#4e2a22"
   },
   "249962": {
     "displayId": 725948,
@@ -1860,16 +1856,17 @@
     "colorFamily": "bronze",
     "paletteHsl": [
       22,
-      30,
-      34
+      31,
+      36
     ],
     "colorTags": [
       "bronze",
       "copper",
-      "brown"
+      "brown",
+      "crimson"
     ],
-    "iconPrimaryHex": "#6f4f3c",
-    "iconSecondaryHex": "#8e7853"
+    "iconPrimaryHex": "#77543f",
+    "iconSecondaryHex": "#4e2a22"
   },
   "249960": {
     "displayId": 725945,
@@ -1877,20 +1874,20 @@
     "isRobe": false,
     "icon": "inv_pant_plate_raidpaladinmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "crimson",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      5,
-      48,
-      26
+      22,
+      31,
+      36
     ],
     "colorTags": [
-      "crimson",
-      "red",
-      "blood",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown",
+      "crimson"
     ],
-    "iconPrimaryHex": "#622722",
-    "iconSecondaryHex": "#a08760"
+    "iconPrimaryHex": "#77543f",
+    "iconSecondaryHex": "#4e2a22"
   },
   "212002": {
     "displayId": 680754,
@@ -1898,20 +1895,20 @@
     "isRobe": false,
     "icon": "inv_helm_raiddeathknightnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "crimson",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      6,
-      58,
-      26
+      218,
+      49,
+      31
     ],
     "colorTags": [
-      "crimson",
-      "red",
-      "blood",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure",
+      "steel"
     ],
-    "iconPrimaryHex": "#6a241c",
-    "iconSecondaryHex": "#724f3e"
+    "iconPrimaryHex": "#284475",
+    "iconSecondaryHex": "#394475"
   },
   "212000": {
     "displayId": 680487,
@@ -1919,20 +1916,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_raiddeathknightnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "emerald",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      84,
-      66,
-      63
+      229,
+      41,
+      18
     ],
     "colorTags": [
-      "emerald",
-      "green",
-      "fel",
-      "obsidian"
+      "cobalt",
+      "blue",
+      "azure",
+      "steel"
     ],
-    "iconPrimaryHex": "#addf60",
-    "iconSecondaryHex": "#83cf4f"
+    "iconPrimaryHex": "#1b2240",
+    "iconSecondaryHex": "#282635"
   },
   "212005": {
     "displayId": 680428,
@@ -1940,20 +1937,20 @@
     "isRobe": false,
     "icon": "inv_chest_raiddeathknightnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "crimson",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      2,
-      74,
-      21
+      249,
+      17,
+      16
     ],
     "colorTags": [
-      "crimson",
-      "red",
-      "blood",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure",
+      "violet"
     ],
-    "iconPrimaryHex": "#5d110e",
-    "iconSecondaryHex": "#544a3b"
+    "iconPrimaryHex": "#252331",
+    "iconSecondaryHex": "#253e6c"
   },
   "212003": {
     "displayId": 680433,
@@ -1961,20 +1958,20 @@
     "isRobe": false,
     "icon": "inv_glove_raiddeathknightnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "crimson",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      7,
-      55,
-      28
+      249,
+      17,
+      16
     ],
     "colorTags": [
-      "crimson",
-      "red",
-      "blood",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure",
+      "violet"
     ],
-    "iconPrimaryHex": "#6f2920",
-    "iconSecondaryHex": "#721015"
+    "iconPrimaryHex": "#252331",
+    "iconSecondaryHex": "#253e6c"
   },
   "212001": {
     "displayId": 680430,
@@ -1982,20 +1979,20 @@
     "isRobe": false,
     "icon": "inv_pants_raiddeathknightnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "crimson",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      2,
-      73,
-      22
+      249,
+      17,
+      16
     ],
     "colorTags": [
-      "crimson",
-      "red",
-      "blood",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure",
+      "violet"
     ],
-    "iconPrimaryHex": "#62120f",
-    "iconSecondaryHex": "#760c10"
+    "iconPrimaryHex": "#252331",
+    "iconSecondaryHex": "#253e6c"
   },
   "147126": {
     "displayId": 160821,
@@ -2005,17 +2002,17 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      202,
-      63,
-      35
+      220,
+      17,
+      45
     ],
     "colorTags": [
       "cobalt",
       "blue",
       "azure"
     ],
-    "iconPrimaryHex": "#216993",
-    "iconSecondaryHex": "#4f6585"
+    "iconPrimaryHex": "#5f6c86",
+    "iconSecondaryHex": "#515b71"
   },
   "147122": {
     "displayId": 160701,
@@ -2025,17 +2022,18 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      206,
-      74,
-      25
+      221,
+      22,
+      31
     ],
     "colorTags": [
       "cobalt",
       "blue",
-      "azure"
+      "azure",
+      "silver"
     ],
-    "iconPrimaryHex": "#114771",
-    "iconSecondaryHex": "#3c516f"
+    "iconPrimaryHex": "#3e4961",
+    "iconSecondaryHex": "#606679"
   },
   "249968": {
     "displayId": 722652,
@@ -2043,20 +2041,20 @@
     "isRobe": false,
     "icon": "inv_plate_raiddeathknightmidnight_d_01_shoulder",
     "weaponSubtype": null,
-    "colorFamily": "cobalt",
+    "colorFamily": "teal",
     "paletteHsl": [
-      204,
-      38,
-      50
+      200,
+      44,
+      59
     ],
     "colorTags": [
-      "cobalt",
-      "blue",
-      "azure",
-      "teal"
+      "teal",
+      "cyan",
+      "turquoise",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#4e89af",
-    "iconSecondaryHex": "#4e81a3"
+    "iconPrimaryHex": "#68a6c5",
+    "iconSecondaryHex": "#475b6f"
   },
   "249970": {
     "displayId": 722651,
@@ -2066,17 +2064,18 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      205,
-      28,
-      44
+      200,
+      32,
+      55
     ],
     "colorTags": [
       "cobalt",
       "blue",
-      "azure"
+      "azure",
+      "violet"
     ],
-    "iconPrimaryHex": "#50758f",
-    "iconSecondaryHex": "#374a67"
+    "iconPrimaryHex": "#6697b0",
+    "iconSecondaryHex": "#404e65"
   },
   "249973": {
     "displayId": 722653,
@@ -2084,19 +2083,20 @@
     "isRobe": true,
     "icon": "inv_plate_raiddeathknightmidnight_d_01_chest",
     "weaponSubtype": null,
-    "colorFamily": "cobalt",
+    "colorFamily": "teal",
     "paletteHsl": [
-      214,
-      29,
-      28
+      199,
+      50,
+      64
     ],
     "colorTags": [
-      "cobalt",
-      "blue",
-      "azure"
+      "teal",
+      "cyan",
+      "turquoise",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#33455c",
-    "iconSecondaryHex": "#44657f"
+    "iconPrimaryHex": "#75b4d1",
+    "iconSecondaryHex": "#4c6175"
   },
   "147187": {
     "displayId": 158706,
@@ -2104,20 +2104,19 @@
     "isRobe": false,
     "icon": "inv_chest_plate_raidwarriormythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "emerald",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      80,
-      60,
-      31
+      39,
+      29,
+      19
     ],
     "colorTags": [
-      "emerald",
-      "green",
-      "fel",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown"
     ],
-    "iconPrimaryHex": "#5f7f20",
-    "iconSecondaryHex": "#68623a"
+    "iconPrimaryHex": "#403623",
+    "iconSecondaryHex": "#655b34"
   },
   "211982": {
     "displayId": 681914,
@@ -2127,17 +2126,18 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      231,
-      52,
-      41
+      233,
+      15,
+      33
     ],
     "colorTags": [
       "cobalt",
       "blue",
-      "azure"
+      "azure",
+      "steel"
     ],
-    "iconPrimaryHex": "#32429e",
-    "iconSecondaryHex": "#59628f"
+    "iconPrimaryHex": "#474a60",
+    "iconSecondaryHex": "#63667a"
   },
   "211984": {
     "displayId": 681998,
@@ -2147,18 +2147,17 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      230,
-      45,
-      37
+      232,
+      16,
+      30
     ],
     "colorTags": [
       "cobalt",
       "blue",
-      "azure",
-      "silver"
+      "azure"
     ],
-    "iconPrimaryHex": "#35438a",
-    "iconSecondaryHex": "#446bb2"
+    "iconPrimaryHex": "#404358",
+    "iconSecondaryHex": "#5b6074"
   },
   "211987": {
     "displayId": 681915,
@@ -2168,9 +2167,9 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      235,
-      15,
-      43
+      232,
+      16,
+      27
     ],
     "colorTags": [
       "cobalt",
@@ -2178,8 +2177,8 @@
       "azure",
       "silver"
     ],
-    "iconPrimaryHex": "#5c5f7d",
-    "iconSecondaryHex": "#4a4860"
+    "iconPrimaryHex": "#3b3e51",
+    "iconSecondaryHex": "#6e7081"
   },
   "211985": {
     "displayId": 681920,
@@ -2189,17 +2188,18 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      231,
-      59,
-      40
+      232,
+      16,
+      27
     ],
     "colorTags": [
       "cobalt",
       "blue",
-      "azure"
+      "azure",
+      "silver"
     ],
-    "iconPrimaryHex": "#293ca1",
-    "iconSecondaryHex": "#416fc2"
+    "iconPrimaryHex": "#3b3e51",
+    "iconSecondaryHex": "#6e7081"
   },
   "211983": {
     "displayId": 681917,
@@ -2209,17 +2209,18 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      230,
-      40,
-      36
+      232,
+      16,
+      27
     ],
     "colorTags": [
       "cobalt",
       "blue",
-      "azure"
+      "azure",
+      "silver"
     ],
-    "iconPrimaryHex": "#37437f",
-    "iconSecondaryHex": "#365ca1"
+    "iconPrimaryHex": "#3b3e51",
+    "iconSecondaryHex": "#6e7081"
   },
   "249950": {
     "displayId": 725828,
@@ -2227,20 +2228,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_plate_raidwarriormidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "flame",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      35,
-      66,
-      41
+      4,
+      57,
+      25
     ],
     "colorTags": [
-      "orange",
-      "ember",
-      "amber",
-      "bronze"
+      "crimson",
+      "red",
+      "blood",
+      "teal"
     ],
-    "iconPrimaryHex": "#ad7423",
-    "iconSecondaryHex": "#aa571c"
+    "iconPrimaryHex": "#66211c",
+    "iconSecondaryHex": "#5e1c1d"
   },
   "249955": {
     "displayId": 725793,
@@ -2248,19 +2249,20 @@
     "isRobe": false,
     "icon": "inv_chest_plate_raidwarriormidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      25,
-      63,
-      28
+      356,
+      36,
+      17
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown"
+      "crimson",
+      "red",
+      "blood",
+      "teal"
     ],
-    "iconPrimaryHex": "#743f1a",
-    "iconSecondaryHex": "#8d631f"
+    "iconPrimaryHex": "#3b1c1e",
+    "iconSecondaryHex": "#293637"
   },
   "147072": {
     "displayId": 160040,
@@ -2270,17 +2272,17 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      203,
-      53,
-      35
+      219,
+      23,
+      45
     ],
     "colorTags": [
       "cobalt",
       "blue",
       "azure"
     ],
-    "iconPrimaryHex": "#296387",
-    "iconSecondaryHex": "#425978"
+    "iconPrimaryHex": "#596b8d",
+    "iconSecondaryHex": "#424862"
   },
   "147060": {
     "displayId": 158627,
@@ -2290,9 +2292,9 @@
     "weaponSubtype": null,
     "colorFamily": "gold",
     "paletteHsl": [
-      52,
-      52,
-      39
+      40,
+      73,
+      29
     ],
     "colorTags": [
       "gold",
@@ -2300,8 +2302,8 @@
       "yellow",
       "bronze"
     ],
-    "iconPrimaryHex": "#978a30",
-    "iconSecondaryHex": "#756833"
+    "iconPrimaryHex": "#825e14",
+    "iconSecondaryHex": "#ad8f17"
   },
   "212442": {
     "displayId": 685945,
@@ -2309,20 +2311,20 @@
     "isRobe": false,
     "icon": "inv_buckle_raiddeathknightnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "emerald",
+    "colorFamily": "teal",
     "paletteHsl": [
-      82,
-      45,
-      50
+      187,
+      84,
+      49
     ],
     "colorTags": [
-      "emerald",
-      "green",
-      "fel",
-      "bronze"
+      "teal",
+      "cyan",
+      "turquoise",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#8fb846",
-    "iconSecondaryHex": "#8ca32d"
+    "iconPrimaryHex": "#14cbe4",
+    "iconSecondaryHex": "#456eb3"
   },
   "225590": {
     "displayId": 680431,
@@ -2330,20 +2332,20 @@
     "isRobe": false,
     "icon": "inv_boot_raiddeathknightnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "crimson",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      6,
-      53,
-      26
+      249,
+      17,
+      16
     ],
     "colorTags": [
-      "crimson",
-      "red",
-      "blood",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure",
+      "violet"
     ],
-    "iconPrimaryHex": "#65261f",
-    "iconSecondaryHex": "#755342"
+    "iconPrimaryHex": "#252331",
+    "iconSecondaryHex": "#253e6c"
   },
   "151937": {
     "displayId": 164811,
@@ -2351,19 +2353,20 @@
     "isRobe": false,
     "icon": "inv_cape_raidmagemythic_s_01",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      263,
-      58,
-      31
+      11,
+      65,
+      19
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void"
+      "crimson",
+      "red",
+      "blood",
+      "bronze"
     ],
-    "iconPrimaryHex": "#45217d",
-    "iconSecondaryHex": "#412a63"
+    "iconPrimaryHex": "#511d11",
+    "iconSecondaryHex": "#401f1a"
   },
   "152149": {
     "displayId": 164428,
@@ -2371,20 +2374,19 @@
     "isRobe": false,
     "icon": "inv_cape_plate_raidpaladin_s_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      38,
-      64,
-      44
+      228,
+      19,
+      38
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "cobalt"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#b98528",
-    "iconSecondaryHex": "#3e485c"
+    "iconPrimaryHex": "#4e5572",
+    "iconSecondaryHex": "#3b4866"
   },
   "250060": {
     "displayId": 722356,
@@ -2392,20 +2394,20 @@
     "isRobe": false,
     "icon": "inv_helm_cloth_raidmagemidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "cobalt",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      201,
-      40,
-      52
+      39,
+      22,
+      42
     ],
     "colorTags": [
-      "cobalt",
-      "blue",
-      "azure",
+      "bronze",
+      "copper",
+      "brown",
       "obsidian"
     ],
-    "iconPrimaryHex": "#5394b6",
-    "iconSecondaryHex": "#3794ab"
+    "iconPrimaryHex": "#847354",
+    "iconSecondaryHex": "#15bad2"
   },
   "250058": {
     "displayId": 722357,
@@ -2413,20 +2415,19 @@
     "isRobe": false,
     "icon": "inv_shoulder_cloth_raidmagemidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "cobalt",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      201,
-      52,
-      58
+      39,
+      22,
+      40
     ],
     "colorTags": [
-      "cobalt",
-      "blue",
-      "azure",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown"
     ],
-    "iconPrimaryHex": "#5ea5cc",
-    "iconSecondaryHex": "#668abd"
+    "iconPrimaryHex": "#7c6c4f",
+    "iconSecondaryHex": "#0993d0"
   },
   "250063": {
     "displayId": 722358,
@@ -2434,20 +2435,20 @@
     "isRobe": true,
     "icon": "inv_chest_cloth_raidmagemidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      191,
-      49,
-      34
+      40,
+      22,
+      40
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
+      "bronze",
+      "copper",
+      "brown",
       "steel"
     ],
-    "iconPrimaryHex": "#2c707f",
-    "iconSecondaryHex": "#246583"
+    "iconPrimaryHex": "#7c6d50",
+    "iconSecondaryHex": "#5b5a58"
   },
   "250061": {
     "displayId": 722363,
@@ -2455,20 +2456,19 @@
     "isRobe": false,
     "icon": "inv_glove_cloth_raidmagemidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "cobalt",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      202,
-      50,
-      44
+      39,
+      23,
+      41
     ],
     "colorTags": [
-      "cobalt",
-      "blue",
-      "azure",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown"
     ],
-    "iconPrimaryHex": "#3880aa",
-    "iconSecondaryHex": "#746549"
+    "iconPrimaryHex": "#817050",
+    "iconSecondaryHex": "#665a44"
   },
   "250059": {
     "displayId": 722360,
@@ -2476,20 +2476,20 @@
     "isRobe": false,
     "icon": "inv_pant_cloth_raidmagemidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      190,
-      73,
-      33
+      41,
+      22,
+      43
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
+      "bronze",
+      "copper",
+      "brown",
       "obsidian"
     ],
-    "iconPrimaryHex": "#177f93",
-    "iconSecondaryHex": "#22729b"
+    "iconPrimaryHex": "#867756",
+    "iconSecondaryHex": "#345764"
   },
   "147150": {
     "displayId": 159728,
@@ -2499,9 +2499,9 @@
     "weaponSubtype": null,
     "colorFamily": "gold",
     "paletteHsl": [
-      41,
-      68,
-      39
+      36,
+      60,
+      38
     ],
     "colorTags": [
       "gold",
@@ -2509,8 +2509,8 @@
       "yellow",
       "bronze"
     ],
-    "iconPrimaryHex": "#a57b20",
-    "iconSecondaryHex": "#ceb332"
+    "iconPrimaryHex": "#9c6e27",
+    "iconSecondaryHex": "#7a663e"
   },
   "147149": {
     "displayId": 161340,
@@ -2518,20 +2518,20 @@
     "isRobe": true,
     "icon": "inv_chest_cloth_raidmage_r_01mythic",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "flame",
     "paletteHsl": [
-      39,
-      53,
-      47
+      36,
+      66,
+      38
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "orange",
+      "ember",
+      "amber",
+      "gold"
     ],
-    "iconPrimaryHex": "#b78a38",
-    "iconSecondaryHex": "#d1b94d"
+    "iconPrimaryHex": "#9f6c21",
+    "iconSecondaryHex": "#816334"
   },
   "212090": {
     "displayId": 682902,
@@ -2539,19 +2539,19 @@
     "isRobe": false,
     "icon": "inv_shoulder_cloth_raidmagenerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      306,
-      37,
-      59
+      213,
+      13,
+      48
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#be71b6",
-    "iconSecondaryHex": "#91519a"
+    "iconPrimaryHex": "#6b7a8c",
+    "iconSecondaryHex": "#4e7388"
   },
   "229341": {
     "displayId": 693691,
@@ -2559,20 +2559,20 @@
     "isRobe": false,
     "icon": "inv_cloth_raidmagegoblin_d_01_shoulder",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "flame",
     "paletteHsl": [
-      188,
-      52,
+      26,
+      56,
       48
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
-      "cobalt"
+      "orange",
+      "ember",
+      "amber",
+      "crimson"
     ],
-    "iconPrimaryHex": "#3aa9ba",
-    "iconSecondaryHex": "#387c9d"
+    "iconPrimaryHex": "#bd7136",
+    "iconSecondaryHex": "#8b5534"
   },
   "147145": {
     "displayId": 160624,
@@ -2580,20 +2580,20 @@
     "isRobe": false,
     "icon": "inv_cape_cloth_raidmage_r_01mythic",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "flame",
     "paletteHsl": [
-      38,
-      55,
-      41
+      36,
+      60,
+      39
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
+      "orange",
+      "ember",
+      "amber",
       "bronze"
     ],
-    "iconPrimaryHex": "#a37930",
-    "iconSecondaryHex": "#7d673b"
+    "iconPrimaryHex": "#9e6e28",
+    "iconSecondaryHex": "#67573e"
   },
   "212072": {
     "displayId": 682962,
@@ -2601,20 +2601,20 @@
     "isRobe": false,
     "icon": "inv_cloth_raidwarlocknerubian_d_01_shoulder",
     "weaponSubtype": null,
-    "colorFamily": "emerald",
+    "colorFamily": "teal",
     "paletteHsl": [
-      82,
-      66,
-      37
+      186,
+      55,
+      36
     ],
     "colorTags": [
-      "emerald",
-      "green",
-      "fel",
-      "gold"
+      "teal",
+      "cyan",
+      "turquoise",
+      "bronze"
     ],
-    "iconPrimaryHex": "#6f9d20",
-    "iconSecondaryHex": "#866830"
+    "iconPrimaryHex": "#29848f",
+    "iconSecondaryHex": "#365454"
   },
   "212074": {
     "displayId": 684166,
@@ -2622,20 +2622,20 @@
     "isRobe": false,
     "icon": "inv_cloth_raidwarlocknerubian_d_01_helm",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "teal",
     "paletteHsl": [
-      50,
-      53,
-      42
+      182,
+      56,
+      43
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "emerald"
+      "teal",
+      "cyan",
+      "turquoise",
+      "bronze"
     ],
-    "iconPrimaryHex": "#a28f32",
-    "iconSecondaryHex": "#65901f"
+    "iconPrimaryHex": "#30a6aa",
+    "iconSecondaryHex": "#4a3829"
   },
   "212077": {
     "displayId": 682963,
@@ -2643,19 +2643,20 @@
     "isRobe": true,
     "icon": "inv_cloth_raidwarlocknerubian_d_01_robe",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      259,
-      40,
-      40
+      21,
+      25,
+      23
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void"
+      "bronze",
+      "copper",
+      "brown",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#573d8f",
-    "iconSecondaryHex": "#5a4261"
+    "iconPrimaryHex": "#49362c",
+    "iconSecondaryHex": "#372f2c"
   },
   "212075": {
     "displayId": 682968,
@@ -2663,20 +2664,20 @@
     "isRobe": false,
     "icon": "inv_cloth_raidwarlocknerubian_d_01_glove",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      49,
-      48,
-      46
+      21,
+      25,
+      23
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "emerald"
+      "bronze",
+      "copper",
+      "brown",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#ac973d",
-    "iconSecondaryHex": "#836327"
+    "iconPrimaryHex": "#49362c",
+    "iconSecondaryHex": "#372f2c"
   },
   "212073": {
     "displayId": 682965,
@@ -2684,19 +2685,20 @@
     "isRobe": false,
     "icon": "inv_cloth_raidwarlocknerubian_d_01_pant",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      266,
-      54,
-      34
+      21,
+      25,
+      23
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void"
+      "bronze",
+      "copper",
+      "brown",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#502886",
-    "iconSecondaryHex": "#7937ae"
+    "iconPrimaryHex": "#49362c",
+    "iconSecondaryHex": "#372f2c"
   },
   "250040": {
     "displayId": 724179,
@@ -2706,9 +2708,9 @@
     "weaponSubtype": null,
     "colorFamily": "emerald",
     "paletteHsl": [
-      79,
-      61,
-      32
+      72,
+      76,
+      41
     ],
     "colorTags": [
       "emerald",
@@ -2716,8 +2718,8 @@
       "fel",
       "bronze"
     ],
-    "iconPrimaryHex": "#648420",
-    "iconSecondaryHex": "#669746"
+    "iconPrimaryHex": "#98b819",
+    "iconSecondaryHex": "#7fa616"
   },
   "147186": {
     "displayId": 159026,
@@ -2725,20 +2727,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_cloth_raidwarlockmythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      159,
-      78,
-      23
+      38,
+      17,
+      38
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
+      "bronze",
+      "copper",
+      "brown",
       "emerald"
     ],
-    "iconPrimaryHex": "#0d6a4a",
-    "iconSecondaryHex": "#395b40"
+    "iconPrimaryHex": "#706450",
+    "iconSecondaryHex": "#a29c72"
   },
   "212081": {
     "displayId": 682169,
@@ -2748,9 +2750,9 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      38,
-      28,
-      30
+      39,
+      21,
+      38
     ],
     "colorTags": [
       "bronze",
@@ -2758,8 +2760,8 @@
       "brown",
       "silver"
     ],
-    "iconPrimaryHex": "#615136",
-    "iconSecondaryHex": "#90886e"
+    "iconPrimaryHex": "#75674d",
+    "iconSecondaryHex": "#feffc5"
   },
   "212083": {
     "displayId": 681832,
@@ -2770,8 +2772,8 @@
     "colorFamily": "bronze",
     "paletteHsl": [
       37,
-      27,
-      37
+      21,
+      43
     ],
     "colorTags": [
       "bronze",
@@ -2779,8 +2781,8 @@
       "brown",
       "silver"
     ],
-    "iconPrimaryHex": "#776445",
-    "iconSecondaryHex": "#a59e8b"
+    "iconPrimaryHex": "#857357",
+    "iconSecondaryHex": "#6e5645"
   },
   "212086": {
     "displayId": 681907,
@@ -2790,17 +2792,18 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      39,
-      25,
-      32
+      36,
+      26,
+      38
     ],
     "colorTags": [
       "bronze",
       "copper",
-      "brown"
+      "brown",
+      "silver"
     ],
-    "iconPrimaryHex": "#65573d",
-    "iconSecondaryHex": "#48392e"
+    "iconPrimaryHex": "#796547",
+    "iconSecondaryHex": "#543e31"
   },
   "212084": {
     "displayId": 681838,
@@ -2811,8 +2814,8 @@
     "colorFamily": "bronze",
     "paletteHsl": [
       36,
-      29,
-      33
+      26,
+      38
     ],
     "colorTags": [
       "bronze",
@@ -2820,8 +2823,8 @@
       "brown",
       "silver"
     ],
-    "iconPrimaryHex": "#6b583b",
-    "iconSecondaryHex": "#a09583"
+    "iconPrimaryHex": "#796547",
+    "iconSecondaryHex": "#543e31"
   },
   "212082": {
     "displayId": 681700,
@@ -2832,17 +2835,17 @@
     "colorFamily": "bronze",
     "paletteHsl": [
       36,
-      39,
-      28
+      26,
+      38
     ],
     "colorTags": [
       "bronze",
       "copper",
       "brown",
-      "obsidian"
+      "silver"
     ],
-    "iconPrimaryHex": "#644e2c",
-    "iconSecondaryHex": "#45342a"
+    "iconPrimaryHex": "#796547",
+    "iconSecondaryHex": "#543e31"
   },
   "249303": {
     "displayId": 723681,
@@ -2852,18 +2855,17 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      37,
-      32,
-      33
+      35,
+      44,
+      31
     ],
     "colorTags": [
       "bronze",
       "copper",
-      "brown",
-      "steel"
+      "brown"
     ],
-    "iconPrimaryHex": "#6f5a39",
-    "iconSecondaryHex": "#968d5b"
+    "iconPrimaryHex": "#71542c",
+    "iconSecondaryHex": "#5e4b35"
   },
   "147423": {
     "displayId": 159519,
@@ -2873,18 +2875,17 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      39,
-      48,
-      30
+      35,
+      71,
+      20
     ],
     "colorTags": [
       "bronze",
       "copper",
-      "brown",
-      "gold"
+      "brown"
     ],
-    "iconPrimaryHex": "#725828",
-    "iconSecondaryHex": "#816d40"
+    "iconPrimaryHex": "#583a0f",
+    "iconSecondaryHex": "#533b16"
   },
   "146987": {
     "displayId": 159520,
@@ -2892,20 +2893,19 @@
     "isRobe": false,
     "icon": "inv_boot_cloth_raidpriest_r_01_gold",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      51,
-      43,
-      54
+      30,
+      58,
+      21
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "obsidian"
+      "bronze",
+      "copper",
+      "brown"
     ],
-    "iconPrimaryHex": "#bcad58",
-    "iconSecondaryHex": "#967a39"
+    "iconPrimaryHex": "#533516",
+    "iconSecondaryHex": "#4a2b0f"
   },
   "212416": {
     "displayId": 682966,
@@ -2913,20 +2913,20 @@
     "isRobe": false,
     "icon": "inv_cloth_raidwarlocknerubian_d_01_boot",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      38,
-      53,
-      40
+      21,
+      25,
+      23
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown",
+      "cobalt"
     ],
-    "iconPrimaryHex": "#9d7530",
-    "iconSecondaryHex": "#643a1d"
+    "iconPrimaryHex": "#49362c",
+    "iconSecondaryHex": "#372f2c"
   },
   "250015": {
     "displayId": 722953,
@@ -2934,20 +2934,20 @@
     "isRobe": false,
     "icon": "inv_helm_leather_raidmonkmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "flame",
     "paletteHsl": [
-      38,
-      33,
-      49
+      23,
+      28,
+      43
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "emerald"
+      "orange",
+      "ember",
+      "amber",
+      "bronze"
     ],
-    "iconPrimaryHex": "#a68854",
-    "iconSecondaryHex": "#2fb78b"
+    "iconPrimaryHex": "#8b654e",
+    "iconSecondaryHex": "#5e594e"
   },
   "250013": {
     "displayId": 722532,
@@ -2955,20 +2955,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_leather_raidmonkmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "flame",
     "paletteHsl": [
-      160,
-      77,
-      35
+      23,
+      28,
+      48
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
-      "emerald"
+      "orange",
+      "ember",
+      "amber",
+      "bronze"
     ],
-    "iconPrimaryHex": "#15a071",
-    "iconSecondaryHex": "#549968"
+    "iconPrimaryHex": "#9c7257",
+    "iconSecondaryHex": "#036771"
   },
   "250018": {
     "displayId": 722533,
@@ -2976,20 +2976,20 @@
     "isRobe": false,
     "icon": "inv_chest_leather_raidmonkmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "flame",
     "paletteHsl": [
-      39,
-      33,
-      45
+      22,
+      28,
+      41
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "emerald"
+      "orange",
+      "ember",
+      "amber",
+      "crimson"
     ],
-    "iconPrimaryHex": "#9a7f4e",
-    "iconSecondaryHex": "#34ae82"
+    "iconPrimaryHex": "#86614c",
+    "iconSecondaryHex": "#55342e"
   },
   "250016": {
     "displayId": 722538,
@@ -2997,20 +2997,20 @@
     "isRobe": false,
     "icon": "inv_glove_leather_raidmonkmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "flame",
     "paletteHsl": [
-      38,
-      34,
-      42
+      22,
+      28,
+      41
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "orange",
+      "ember",
+      "amber",
+      "crimson"
     ],
-    "iconPrimaryHex": "#8f7446",
-    "iconSecondaryHex": "#9a8e54"
+    "iconPrimaryHex": "#86614c",
+    "iconSecondaryHex": "#55342e"
   },
   "250014": {
     "displayId": 722938,
@@ -3018,20 +3018,20 @@
     "isRobe": false,
     "icon": "inv_pant_leather_raidmonkmidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "flame",
     "paletteHsl": [
-      37,
-      31,
-      48
+      22,
+      28,
+      41
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "emerald"
+      "orange",
+      "ember",
+      "amber",
+      "crimson"
     ],
-    "iconPrimaryHex": "#9f8254",
-    "iconSecondaryHex": "#3e7760"
+    "iconPrimaryHex": "#86614c",
+    "iconSecondaryHex": "#55342e"
   },
   "147132": {
     "displayId": 159347,
@@ -3039,20 +3039,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_leather_raiddemonhuntermythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "emerald",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      83,
-      69,
-      26
+      213,
+      22,
+      29
     ],
     "colorTags": [
-      "emerald",
-      "green",
-      "fel",
-      "gold"
+      "cobalt",
+      "blue",
+      "azure",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#4d7115",
-    "iconSecondaryHex": "#3e7618"
+    "iconPrimaryHex": "#39485a",
+    "iconSecondaryHex": "#384c5c"
   },
   "147127": {
     "displayId": 160755,
@@ -3060,20 +3060,20 @@
     "isRobe": true,
     "icon": "inv_robe_leather_raiddemonhuntermythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      38,
-      46,
-      35
+      212,
+      22,
+      30
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown",
-      "gold"
+      "cobalt",
+      "blue",
+      "azure",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#826430",
-    "iconSecondaryHex": "#5a4a2a"
+    "iconPrimaryHex": "#3b4b5d",
+    "iconSecondaryHex": "#374a59"
   },
   "212063": {
     "displayId": 681111,
@@ -3081,19 +3081,20 @@
     "isRobe": false,
     "icon": "inv_leather_raiddemonhunternerubian_d_01_shoulder",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      290,
-      74,
-      38
+      218,
+      54,
+      21
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void"
+      "cobalt",
+      "blue",
+      "azure",
+      "crimson"
     ],
-    "iconPrimaryHex": "#9119aa",
-    "iconSecondaryHex": "#71189b"
+    "iconPrimaryHex": "#182d51",
+    "iconSecondaryHex": "#9c6f59"
   },
   "212065": {
     "displayId": 681635,
@@ -3101,20 +3102,20 @@
     "isRobe": false,
     "icon": "inv_leather_raiddemonhunternerubian_d_01_helm",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      291,
-      70,
-      38
+      217,
+      52,
+      30
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void",
+      "cobalt",
+      "blue",
+      "azure",
       "crimson"
     ],
-    "iconPrimaryHex": "#911da6",
-    "iconSecondaryHex": "#93674b"
+    "iconPrimaryHex": "#244273",
+    "iconSecondaryHex": "#64363d"
   },
   "212068": {
     "displayId": 680947,
@@ -3122,20 +3123,20 @@
     "isRobe": false,
     "icon": "inv_leather_raiddemonhunternerubian_d_01_chest",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      279,
-      64,
-      36
+      26,
+      14,
+      19
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void",
-      "crimson"
+      "bronze",
+      "copper",
+      "brown",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#6c2195",
-    "iconSecondaryHex": "#92694f"
+    "iconPrimaryHex": "#38302a",
+    "iconSecondaryHex": "#413a32"
   },
   "212066": {
     "displayId": 680952,
@@ -3143,19 +3144,20 @@
     "isRobe": false,
     "icon": "inv_leather_raiddemonhunternerubian_d_01_glove",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      280,
-      71,
-      34
+      218,
+      56,
+      26
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void"
+      "cobalt",
+      "blue",
+      "azure",
+      "violet"
     ],
-    "iconPrimaryHex": "#6a1994",
-    "iconSecondaryHex": "#901baa"
+    "iconPrimaryHex": "#1d3968",
+    "iconSecondaryHex": "#262e5d"
   },
   "212064": {
     "displayId": 680949,
@@ -3163,19 +3165,20 @@
     "isRobe": false,
     "icon": "inv_leather_raiddemonhunternerubian_d_01_pant",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      278,
-      62,
-      32
+      218,
+      56,
+      26
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void"
+      "cobalt",
+      "blue",
+      "azure",
+      "violet"
     ],
-    "iconPrimaryHex": "#5f1f84",
-    "iconSecondaryHex": "#4c2c7b"
+    "iconPrimaryHex": "#1d3968",
+    "iconSecondaryHex": "#262e5d"
   },
   "212054": {
     "displayId": 680640,
@@ -3183,20 +3186,20 @@
     "isRobe": false,
     "icon": "inv_shoulder_leather_raiddruidnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      37,
-      53,
-      46
+      204,
+      38,
+      41
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure",
+      "teal"
     ],
-    "iconPrimaryHex": "#b38337",
-    "iconSecondaryHex": "#7c6e55"
+    "iconPrimaryHex": "#40708f",
+    "iconSecondaryHex": "#223a5a"
   },
   "212056": {
     "displayId": 680863,
@@ -3204,20 +3207,20 @@
     "isRobe": false,
     "icon": "inv_helm_leather_raiddruidnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "flame",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      36,
-      47,
-      48
+      201,
+      41,
+      46
     ],
     "colorTags": [
-      "orange",
-      "ember",
-      "amber",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure",
+      "teal"
     ],
-    "iconPrimaryHex": "#b38541",
-    "iconSecondaryHex": "#8d562c"
+    "iconPrimaryHex": "#4584a6",
+    "iconSecondaryHex": "#49616f"
   },
   "212059": {
     "displayId": 680559,
@@ -3225,20 +3228,19 @@
     "isRobe": false,
     "icon": "inv_chest_leather_raiddruidnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "flame",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      25,
-      46,
-      40
+      216,
+      52,
+      22
     ],
     "colorTags": [
-      "orange",
-      "ember",
-      "amber",
-      "crimson"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#935e37",
-    "iconSecondaryHex": "#c79452"
+    "iconPrimaryHex": "#1b3255",
+    "iconSecondaryHex": "#38698a"
   },
   "212057": {
     "displayId": 680840,
@@ -3246,20 +3248,19 @@
     "isRobe": false,
     "icon": "inv_glove_leather_raiddruidnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      38,
-      47,
-      46
+      216,
+      52,
+      22
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#ae853f",
-    "iconSecondaryHex": "#6b482d"
+    "iconPrimaryHex": "#1b3255",
+    "iconSecondaryHex": "#38698a"
   },
   "212055": {
     "displayId": 680561,
@@ -3267,20 +3268,19 @@
     "isRobe": false,
     "icon": "inv_pant_leather_raiddruidnerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "flame",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      26,
-      53,
-      35
+      216,
+      52,
+      22
     ],
     "colorTags": [
-      "orange",
-      "ember",
-      "amber",
-      "cobalt"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#875229",
-    "iconSecondaryHex": "#3a332a"
+    "iconPrimaryHex": "#1b3255",
+    "iconSecondaryHex": "#38698a"
   },
   "250022": {
     "displayId": 724621,
@@ -3290,9 +3290,9 @@
     "weaponSubtype": null,
     "colorFamily": "gold",
     "paletteHsl": [
-      51,
-      49,
-      45
+      39,
+      66,
+      38
     ],
     "colorTags": [
       "gold",
@@ -3300,8 +3300,8 @@
       "yellow",
       "emerald"
     ],
-    "iconPrimaryHex": "#aa9a3a",
-    "iconSecondaryHex": "#af852d"
+    "iconPrimaryHex": "#a37521",
+    "iconSecondaryHex": "#dfc030"
   },
   "212036": {
     "displayId": 682581,
@@ -3311,18 +3311,18 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      244,
-      53,
-      31
+      232,
+      29,
+      26
     ],
     "colorTags": [
       "cobalt",
       "blue",
       "azure",
-      "violet"
+      "obsidian"
     ],
-    "iconPrimaryHex": "#2b2579",
-    "iconSecondaryHex": "#292d7a"
+    "iconPrimaryHex": "#2f3455",
+    "iconSecondaryHex": "#35383b"
   },
   "212038": {
     "displayId": 682580,
@@ -3330,20 +3330,20 @@
     "isRobe": false,
     "icon": "inv_helm_leather_raidroguenerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      263,
-      42,
-      34
+      248,
+      19,
+      16
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void",
-      "cobalt"
+      "cobalt",
+      "blue",
+      "azure",
+      "violet"
     ],
-    "iconPrimaryHex": "#4f337c",
-    "iconSecondaryHex": "#1f1b66"
+    "iconPrimaryHex": "#232130",
+    "iconSecondaryHex": "#2a2f54"
   },
   "212041": {
     "displayId": 682582,
@@ -3351,20 +3351,19 @@
     "isRobe": false,
     "icon": "inv_chest_leather_raidroguenerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      266,
-      44,
-      34
+      227,
+      46,
+      40
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void",
-      "cobalt"
+      "cobalt",
+      "blue",
+      "azure"
     ],
-    "iconPrimaryHex": "#50307b",
-    "iconSecondaryHex": "#68567e"
+    "iconPrimaryHex": "#374b96",
+    "iconSecondaryHex": "#846b5b"
   },
   "212039": {
     "displayId": 682587,
@@ -3374,18 +3373,18 @@
     "weaponSubtype": null,
     "colorFamily": "cobalt",
     "paletteHsl": [
-      235,
-      50,
-      29
+      232,
+      22,
+      21
     ],
     "colorTags": [
       "cobalt",
       "blue",
       "azure",
-      "violet"
+      "obsidian"
     ],
-    "iconPrimaryHex": "#252b70",
-    "iconSecondaryHex": "#292467"
+    "iconPrimaryHex": "#2a2d42",
+    "iconSecondaryHex": "#242330"
   },
   "212037": {
     "displayId": 682645,
@@ -3393,20 +3392,20 @@
     "isRobe": false,
     "icon": "inv_pant_leather_raidroguenerubian_d_01",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      261,
-      28,
-      27
+      232,
+      22,
+      21
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void",
-      "cobalt"
+      "cobalt",
+      "blue",
+      "azure",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#3e3157",
-    "iconSecondaryHex": "#393351"
+    "iconPrimaryHex": "#2a2d42",
+    "iconSecondaryHex": "#242330"
   },
   "147174": {
     "displayId": 159883,
@@ -3416,18 +3415,18 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      39,
-      57,
-      26
+      22,
+      58,
+      24
     ],
     "colorTags": [
       "bronze",
       "copper",
       "brown",
-      "obsidian"
+      "teal"
     ],
-    "iconPrimaryHex": "#694e1d",
-    "iconSecondaryHex": "#766111"
+    "iconPrimaryHex": "#5f3319",
+    "iconSecondaryHex": "#3e7e12"
   },
   "147040": {
     "displayId": 159769,
@@ -3437,17 +3436,17 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      35,
-      25,
-      40
+      33,
+      29,
+      32
     ],
     "colorTags": [
       "bronze",
       "copper",
       "brown"
     ],
-    "iconPrimaryHex": "#806a4c",
-    "iconSecondaryHex": "#634731"
+    "iconPrimaryHex": "#69543a",
+    "iconSecondaryHex": "#55422d"
   },
   "212445": {
     "displayId": 680950,
@@ -3455,19 +3454,20 @@
     "isRobe": false,
     "icon": "inv_leather_raiddemonhunternerubian_d_01_boot",
     "weaponSubtype": null,
-    "colorFamily": "violet",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      281,
-      75,
-      30
+      218,
+      56,
+      26
     ],
     "colorTags": [
-      "violet",
-      "purple",
-      "void"
+      "cobalt",
+      "blue",
+      "azure",
+      "violet"
     ],
-    "iconPrimaryHex": "#621387",
-    "iconSecondaryHex": "#851ca1"
+    "iconPrimaryHex": "#1d3968",
+    "iconSecondaryHex": "#262e5d"
   },
   "151996": {
     "displayId": 162115,
@@ -3475,20 +3475,20 @@
     "isRobe": false,
     "icon": "inv_boot_mail_raidhunter_s_01",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      22,
-      38,
-      33
+      340,
+      15,
+      16
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown",
-      "crimson"
+      "crimson",
+      "red",
+      "blood",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#754d35",
-    "iconSecondaryHex": "#77463c"
+    "iconPrimaryHex": "#2f2327",
+    "iconSecondaryHex": "#44542a"
   },
   "147128": {
     "displayId": 160725,
@@ -3496,20 +3496,20 @@
     "isRobe": false,
     "icon": "inv_cape_leather_raiddemonhuntermythic_r_01_medium",
     "weaponSubtype": null,
-    "colorFamily": "bronze",
+    "colorFamily": "cobalt",
     "paletteHsl": [
-      39,
-      47,
-      26
+      214,
+      20,
+      40
     ],
     "colorTags": [
-      "bronze",
-      "copper",
-      "brown",
-      "emerald"
+      "cobalt",
+      "blue",
+      "azure",
+      "steel"
     ],
-    "iconPrimaryHex": "#624c23",
-    "iconSecondaryHex": "#6b6128"
+    "iconPrimaryHex": "#52637a",
+    "iconSecondaryHex": "#49484f"
   },
   "147134": {
     "displayId": 160595,
@@ -3517,20 +3517,19 @@
     "isRobe": false,
     "icon": "inv_cape_leather_raiddruidmythic_r_01",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      158,
-      55,
-      23
+      21,
+      37,
+      19
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown"
     ],
-    "iconPrimaryHex": "#1a5942",
-    "iconSecondaryHex": "#304538"
+    "iconPrimaryHex": "#442c1f",
+    "iconSecondaryHex": "#412b1f"
   },
   "249997": {
     "displayId": 729544,
@@ -3538,20 +3537,19 @@
     "isRobe": false,
     "icon": "inv_helm_mail_raidevokermidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      40,
-      33,
-      41
+      36,
+      42,
+      34
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown"
     ],
-    "iconPrimaryHex": "#8a7346",
-    "iconSecondaryHex": "#b1a464"
+    "iconPrimaryHex": "#795d32",
+    "iconSecondaryHex": "#604d32"
   },
   "249995": {
     "displayId": 723731,
@@ -3561,17 +3559,17 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      38,
-      33,
-      35
+      34,
+      41,
+      30
     ],
     "colorTags": [
       "bronze",
       "copper",
       "brown"
     ],
-    "iconPrimaryHex": "#77613c",
-    "iconSecondaryHex": "#847b61"
+    "iconPrimaryHex": "#6c512d",
+    "iconSecondaryHex": "#432f1e"
   },
   "250000": {
     "displayId": 723680,
@@ -3581,18 +3579,17 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      40,
-      31,
-      40
+      35,
+      41,
+      30
     ],
     "colorTags": [
       "bronze",
       "copper",
-      "brown",
-      "silver"
+      "brown"
     ],
-    "iconPrimaryHex": "#846f46",
-    "iconSecondaryHex": "#796e5d"
+    "iconPrimaryHex": "#6b512d",
+    "iconSecondaryHex": "#514230"
   },
   "249998": {
     "displayId": 723685,
@@ -3600,20 +3597,19 @@
     "isRobe": false,
     "icon": "inv_glove_mail_raidevokermidnight_d_01",
     "weaponSubtype": null,
-    "colorFamily": "gold",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      37,
       35,
-      39
+      41,
+      30
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown"
     ],
-    "iconPrimaryHex": "#866c41",
-    "iconSecondaryHex": "#6b5f4d"
+    "iconPrimaryHex": "#6b512d",
+    "iconSecondaryHex": "#514230"
   },
   "249996": {
     "displayId": 723743,
@@ -3623,18 +3619,17 @@
     "weaponSubtype": null,
     "colorFamily": "bronze",
     "paletteHsl": [
-      38,
-      28,
-      33
+      35,
+      41,
+      30
     ],
     "colorTags": [
       "bronze",
       "copper",
-      "brown",
-      "silver"
+      "brown"
     ],
-    "iconPrimaryHex": "#6c5b3d",
-    "iconSecondaryHex": "#766e5d"
+    "iconPrimaryHex": "#6b512d",
+    "iconSecondaryHex": "#514230"
   },
   "220717": {
     "displayId": 673144,
@@ -3644,9 +3639,9 @@
     "weaponSubtype": null,
     "colorFamily": "violet",
     "paletteHsl": [
-      276,
-      66,
-      32
+      335,
+      15,
+      16
     ],
     "colorTags": [
       "violet",
@@ -3654,8 +3649,8 @@
       "void",
       "crimson"
     ],
-    "iconPrimaryHex": "#5c1b86",
-    "iconSecondaryHex": "#322330"
+    "iconPrimaryHex": "#2f2328",
+    "iconSecondaryHex": "#2a1f23"
   },
   "200394": {
     "displayId": 659575,
@@ -3663,20 +3658,20 @@
     "isRobe": false,
     "icon": "inv_mail_raidhunterprimalist_d_01_bracer",
     "weaponSubtype": null,
-    "colorFamily": "teal",
+    "colorFamily": "flame",
     "paletteHsl": [
-      198,
-      79,
-      35
+      26,
+      96,
+      50
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
-      "cobalt"
+      "orange",
+      "ember",
+      "amber",
+      "bronze"
     ],
-    "iconPrimaryHex": "#13749e",
-    "iconSecondaryHex": "#1788a6"
+    "iconPrimaryHex": "#f96e05",
+    "iconSecondaryHex": "#f2941a"
   },
   "128935": {
     "displayId": 157089,
@@ -3686,9 +3681,9 @@
     "weaponSubtype": "fist",
     "colorFamily": "teal",
     "paletteHsl": [
-      173,
-      78,
-      28
+      183,
+      64,
+      29
     ],
     "colorTags": [
       "teal",
@@ -3696,8 +3691,8 @@
       "turquoise",
       "steel"
     ],
-    "iconPrimaryHex": "#108073",
-    "iconSecondaryHex": "#4c9198"
+    "iconPrimaryHex": "#1b757a",
+    "iconSecondaryHex": "#34505f"
   },
   "128936": {
     "displayId": 157769,
@@ -3707,17 +3702,18 @@
     "weaponSubtype": "shield",
     "colorFamily": "teal",
     "paletteHsl": [
-      184,
-      46,
-      35
+      182,
+      65,
+      46
     ],
     "colorTags": [
       "teal",
       "cyan",
-      "turquoise"
+      "turquoise",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#307d83",
-    "iconSecondaryHex": "#39918c"
+    "iconPrimaryHex": "#2abdc3",
+    "iconSecondaryHex": "#414a4f"
   },
   "200180": {
     "displayId": 143153,
@@ -3727,18 +3723,18 @@
     "weaponSubtype": "staff",
     "colorFamily": "gold",
     "paletteHsl": [
-      38,
-      58,
-      36
+      42,
+      55,
+      39
     ],
     "colorTags": [
       "gold",
       "gilded",
       "yellow",
-      "emerald"
+      "bronze"
     ],
-    "iconPrimaryHex": "#906a26",
-    "iconSecondaryHex": "#c8d353"
+    "iconPrimaryHex": "#9c7b2d",
+    "iconSecondaryHex": "#59533a"
   },
   "195529": {
     "displayId": 660332,
@@ -3746,20 +3742,20 @@
     "isRobe": false,
     "icon": "inv_knife_1h_primalistraid_d_01",
     "weaponSubtype": "dagger",
-    "colorFamily": "gold",
+    "colorFamily": "flame",
     "paletteHsl": [
-      37,
-      74,
-      40
+      25,
+      85,
+      32
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
+      "orange",
+      "ember",
+      "amber",
       "bronze"
     ],
-    "iconPrimaryHex": "#b0771a",
-    "iconSecondaryHex": "#dec237"
+    "iconPrimaryHex": "#95460c",
+    "iconSecondaryHex": "#855c23"
   },
   "238695": {
     "displayId": 690829,
@@ -3767,20 +3763,20 @@
     "isRobe": false,
     "icon": "inv_staff_2h_goblinraid_d_02",
     "weaponSubtype": "staff",
-    "colorFamily": "flame",
+    "colorFamily": "crimson",
     "paletteHsl": [
-      22,
-      82,
-      36
+      8,
+      73,
+      26
     ],
     "colorTags": [
-      "orange",
-      "ember",
-      "amber",
-      "gold"
+      "crimson",
+      "red",
+      "blood",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#a84911",
-    "iconSecondaryHex": "#b47e28"
+    "iconPrimaryHex": "#711e12",
+    "iconSecondaryHex": "#ce0b2f"
   },
   "238715": {
     "displayId": 688641,
@@ -3788,20 +3784,20 @@
     "isRobe": false,
     "icon": "inv_shield_1h_goblinraid_d_01",
     "weaponSubtype": "shield",
-    "colorFamily": "crimson",
+    "colorFamily": "violet",
     "paletteHsl": [
-      354,
-      57,
-      29
+      323,
+      41,
+      19
     ],
     "colorTags": [
-      "crimson",
-      "red",
-      "blood",
-      "steel"
+      "violet",
+      "purple",
+      "void",
+      "obsidian"
     ],
-    "iconPrimaryHex": "#742029",
-    "iconSecondaryHex": "#6f4b47"
+    "iconPrimaryHex": "#431c34",
+    "iconSecondaryHex": "#511c30"
   },
   "195475": {
     "displayId": 664615,
@@ -3809,20 +3805,19 @@
     "isRobe": false,
     "icon": "inv_shield_1h_primalistraid_d_02",
     "weaponSubtype": "shield",
-    "colorFamily": "flame",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      35,
-      48,
-      53
+      28,
+      24,
+      32
     ],
     "colorTags": [
-      "orange",
-      "ember",
-      "amber",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown"
     ],
-    "iconPrimaryHex": "#c0914d",
-    "iconSecondaryHex": "#956946"
+    "iconPrimaryHex": "#66513f",
+    "iconSecondaryHex": "#7f633c"
   },
   "151524": {
     "displayId": 695079,
@@ -3853,18 +3848,18 @@
     "weaponSubtype": "staff",
     "colorFamily": "gold",
     "paletteHsl": [
-      53,
-      64,
-      55
+      38,
+      45,
+      41
     ],
     "colorTags": [
       "gold",
       "gilded",
       "yellow",
-      "crimson"
+      "bronze"
     ],
-    "iconPrimaryHex": "#d6c442",
-    "iconSecondaryHex": "#8f6b2b"
+    "iconPrimaryHex": "#99763a",
+    "iconSecondaryHex": "#836945"
   },
   "195491": {
     "displayId": 663404,
@@ -3874,9 +3869,9 @@
     "weaponSubtype": "warglaive",
     "colorFamily": "flame",
     "paletteHsl": [
-      24,
-      59,
-      38
+      23,
+      61,
+      36
     ],
     "colorTags": [
       "orange",
@@ -3884,8 +3879,8 @@
       "amber",
       "bronze"
     ],
-    "iconPrimaryHex": "#9a5528",
-    "iconSecondaryHex": "#b8873a"
+    "iconPrimaryHex": "#955024",
+    "iconSecondaryHex": "#77552a"
   },
   "249298": {
     "displayId": 727162,
@@ -3893,20 +3888,20 @@
     "isRobe": false,
     "icon": "inv_hand_1h_raidmidnight_d_01",
     "weaponSubtype": "fist",
-    "colorFamily": "gold",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      37,
-      56,
-      49
+      23,
+      55,
+      24
     ],
     "colorTags": [
-      "gold",
-      "gilded",
-      "yellow",
-      "bronze"
+      "bronze",
+      "copper",
+      "brown",
+      "steel"
     ],
-    "iconPrimaryHex": "#c28c37",
-    "iconSecondaryHex": "#7f5230"
+    "iconPrimaryHex": "#5d341b",
+    "iconSecondaryHex": "#59453b"
   },
   "200170": {
     "displayId": 657802,
@@ -3916,17 +3911,17 @@
     "weaponSubtype": "bow",
     "colorFamily": "bronze",
     "paletteHsl": [
-      24,
-      33,
-      25
+      25,
+      42,
+      21
     ],
     "colorTags": [
       "bronze",
       "copper",
       "brown"
     ],
-    "iconPrimaryHex": "#543b2a",
-    "iconSecondaryHex": "#624d32"
+    "iconPrimaryHex": "#4c321f",
+    "iconSecondaryHex": "#665130"
   },
   "212404": {
     "displayId": 683269,
@@ -3934,19 +3929,20 @@
     "isRobe": false,
     "icon": "inv_mace_1h_nerubianraid_d_02",
     "weaponSubtype": "1h-mace",
-    "colorFamily": "cobalt",
+    "colorFamily": "bronze",
     "paletteHsl": [
-      243,
-      77,
-      32
+      25,
+      44,
+      25
     ],
     "colorTags": [
-      "cobalt",
-      "blue",
-      "azure"
+      "bronze",
+      "copper",
+      "brown",
+      "teal"
     ],
-    "iconPrimaryHex": "#1a1390",
-    "iconSecondaryHex": "#362877"
+    "iconPrimaryHex": "#5b3a23",
+    "iconSecondaryHex": "#4b3830"
   },
   "195512": {
     "displayId": 663415,
@@ -3954,19 +3950,19 @@
     "isRobe": false,
     "icon": "inv_hand_1h_primalistraid_d_01",
     "weaponSubtype": "fist",
-    "colorFamily": "teal",
+    "colorFamily": "gold",
     "paletteHsl": [
-      188,
-      78,
-      52
+      38,
+      79,
+      50
     ],
     "colorTags": [
-      "teal",
-      "cyan",
-      "turquoise",
-      "cobalt"
+      "gold",
+      "gilded",
+      "yellow",
+      "orange"
     ],
-    "iconPrimaryHex": "#26cce4",
-    "iconSecondaryHex": "#1e8ac2"
+    "iconPrimaryHex": "#e4991b",
+    "iconSecondaryHex": "#a87a2c"
   }
 }

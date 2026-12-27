@@ -470,7 +470,7 @@ export function PromptForgeBar({
           <div className="ai-mode-hint__copy">
             <Sparkles size={14} />
             <span>
-              <strong>Local Color-Harmony Mode:</strong> Matching keywords &amp; real icon colors offline. For full natural-language reading of nuanced descriptions, connect a free Gemini API key.
+              <strong>Local Color-Harmony Mode:</strong> Matching keywords &amp; 3D armor texture colors offline. For full natural-language reading of nuanced descriptions, connect a free Gemini API key.
             </span>
           </div>
           <button
