@@ -10,6 +10,7 @@ interface RaiderIOGearItem {
   item_level?: number;
   name?: string;
   icon?: string;
+  bonuses?: number[];
 }
 
 interface RaiderIOProfileResponse {
@@ -30,10 +31,7 @@ interface RaiderIOProfileResponse {
   } | null;
   gear?: {
     item_level_equipped?: number;
-    items?: {
-      mainhand?: RaiderIOGearItem;
-      offhand?: RaiderIOGearItem;
-    };
+    items?: Record<string, RaiderIOGearItem | undefined>;
   };
   statusCode?: number;
   error?: string;
@@ -169,14 +167,42 @@ export async function fetchCharacterFromRaiderIO(
       CLASSES.find((c) => c.id === classId)?.specs[0].name ||
       'Elemental';
 
-    const mh = data.gear?.items?.mainhand;
-    const oh = data.gear?.items?.offhand;
+    const rawItems = data.gear?.items ?? {};
+    const mh = rawItems.mainhand;
+    const oh = rawItems.offhand;
     const equippedWeaponMode = inferEquippedWeaponMode(
       classId,
       activeSpecName,
       Boolean(mh?.item_id),
       Boolean(oh?.item_id)
     );
+
+    const RAIDER_SLOT_MAP: Record<string, import('../types/transmog').EquipSlot> = {
+      head: 'head',
+      shoulder: 'shoulder',
+      back: 'back',
+      chest: 'chest',
+      wrist: 'wrist',
+      hands: 'hands',
+      waist: 'waist',
+      legs: 'legs',
+      feet: 'feet',
+      mainhand: 'mainHand',
+      offhand: 'offHand',
+    };
+    const equippedItems: NonNullable<ResolvedCharacterProfile['equippedItems']> = {};
+    for (const [rioKey, slot] of Object.entries(RAIDER_SLOT_MAP)) {
+      const entry = rawItems[rioKey];
+      if (entry?.item_id) {
+        equippedItems[slot] = {
+          itemId: entry.item_id,
+          name: entry.name || `Item #${entry.item_id}`,
+          icon: entry.icon,
+          itemLevel: entry.item_level ? Math.round(entry.item_level) : undefined,
+          bonusId: Array.isArray(entry.bonuses) && entry.bonuses.length > 0 ? entry.bonuses[0] : undefined,
+        };
+      }
+    }
 
     const profile: ResolvedCharacterProfile = {
       name: data.name,
@@ -201,6 +227,7 @@ export async function fetchCharacterFromRaiderIO(
       equippedWeaponMode,
       mainHandName: mh?.name || undefined,
       offHandName: oh?.name || undefined,
+      equippedItems: Object.keys(equippedItems).length > 0 ? equippedItems : undefined,
       provider: 'raider-io',
     };
 

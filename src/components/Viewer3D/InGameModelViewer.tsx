@@ -9,7 +9,9 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  User,
 } from 'lucide-react';
+import { getItemById } from '../../data/itemCatalog';
 import { THEME_PALETTES } from '../../data/wowMetadata';
 import {
   ensureWHCompatibilityGuard,
@@ -83,17 +85,28 @@ export function InGameModelViewer({
   const viewerRef = useRef<ZamModelViewerInstance | null>(null);
 
   const [animation, setAnimation] = useState<WowAnimationName>('Stand');
+  const [viewMode, setViewMode] = useState<'forged' | 'current' | 'base'>('forged');
   const [viewerStatus, setViewerStatus] = useState<
     'loading' | 'ready' | 'static-fallback' | 'error'
   >('loading');
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const [resetNonce, setResetNonce] = useState(0);
 
+  const hasEquippedArmoryGear = Boolean(
+    resolvedCharacter?.equippedItems && Object.keys(resolvedCharacter.equippedItems).length > 0
+  );
+  const effectiveViewMode =
+    viewMode === 'current' && !hasEquippedArmoryGear ? 'base' : viewMode;
+
   const palette = THEME_PALETTES[theme];
   const chrModelId = getChrModelId(race.id, gender);
 
   // Build exact [inventoryType, displayId] pairs from verified Blizzard DB2 Display IDs
   const modelItems = useMemo<[number, number][]>(() => {
+    if (effectiveViewMode === 'base') {
+      return [];
+    }
+
     const order: EquipSlot[] = [
       'head',
       'shoulder',
@@ -108,6 +121,23 @@ export function InGameModelViewer({
       'offHand',
     ];
     const pairs: [number, number][] = [];
+
+    if (effectiveViewMode === 'current' && resolvedCharacter?.equippedItems) {
+      for (const slot of order) {
+        if (slot === 'head' && hideHead) continue;
+        if (slot === 'back' && hideBack) continue;
+        const eq = resolvedCharacter.equippedItems[slot];
+        if (!eq) continue;
+        const dbItem = getItemById(eq.itemId);
+        if (!dbItem?.displayId) continue;
+        const invType =
+          dbItem.inventoryType ??
+          (slot === 'chest' && dbItem.visual.isRobe ? 20 : FALLBACK_INV_BY_SLOT[slot]);
+        pairs.push([invType, dbItem.displayId]);
+      }
+      return pairs;
+    }
+
     for (const slot of order) {
       if (slot === 'head' && hideHead) continue;
       if (slot === 'back' && hideBack) continue;
@@ -120,11 +150,11 @@ export function InGameModelViewer({
       pairs.push([invType, entry.item.displayId]);
     }
     return pairs;
-  }, [slots, hideHead, hideBack]);
+  }, [slots, hideHead, hideBack, effectiveViewMode, resolvedCharacter]);
 
   const itemsSignature = useMemo(
-    () => modelItems.map(([inv, did]) => `${inv}:${did}`).join(','),
-    [modelItems]
+    () => `${effectiveViewMode}|` + modelItems.map(([inv, did]) => `${inv}:${did}`).join(','),
+    [effectiveViewMode, modelItems]
   );
 
   useEffect(() => {
@@ -337,8 +367,45 @@ export function InGameModelViewer({
         )}
       </div>
 
-      {/* Controls Bar: Real WoW Animations + Slot Visibility */}
+      {/* Controls Bar: View Mode + Real WoW Animations + Slot Visibility */}
       <div className="sandbox-controls">
+        <div className="control-group">
+          <span className="control-group__label">
+            <User size={11} style={{ verticalAlign: '-1px', marginRight: '4px' }} />
+            View
+          </span>
+          <div className="segmented segmented-row--wrap" role="group" aria-label="Character Preview Mode">
+            <button
+              id="btn-view-forged"
+              type="button"
+              className={`seg-btn ${effectiveViewMode === 'forged' ? 'seg-btn--active' : ''}`}
+              onClick={() => setViewMode('forged')}
+            >
+              Forged Outfit
+            </button>
+            {hasEquippedArmoryGear && (
+              <button
+                id="btn-view-current"
+                type="button"
+                className={`seg-btn ${effectiveViewMode === 'current' ? 'seg-btn--active' : ''}`}
+                onClick={() => setViewMode('current')}
+                title="View the character's currently equipped Raider.IO gear"
+              >
+                Current Equipped ({resolvedCharacter?.name})
+              </button>
+            )}
+            <button
+              id="btn-view-base"
+              type="button"
+              className={`seg-btn ${effectiveViewMode === 'base' ? 'seg-btn--active' : ''}`}
+              onClick={() => setViewMode('base')}
+              title="View the default unarmored character model right now"
+            >
+              Base / Default Model
+            </button>
+          </div>
+        </div>
+
         <div className="control-group">
           <span className="control-group__label">
             <Play size={11} style={{ verticalAlign: '-1px', marginRight: '4px' }} />

@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Clock,
   Compass,
+  Database,
   ExternalLink,
   History,
   Info,
@@ -19,13 +20,16 @@ import { buildWowheadItemUrl } from '../engine/wowheadUrl';
 import type {
   AvailabilityCategory,
   EquipSlot,
+  ParsedPrompt,
   PromptConstraints,
   TransmogApproach,
   TransmogItem,
 } from '../types/transmog';
+import { SlotDatabasePicker } from './SlotDatabasePicker';
 
 interface OutfitInspectorProps {
   approach: TransmogApproach;
+  parsed: ParsedPrompt;
   constraints: PromptConstraints;
   selectedSlot: EquipSlot | null;
   onSelectSlot: (slot: EquipSlot | null) => void;
@@ -126,6 +130,7 @@ function buildConstraintBadges(constraints: PromptConstraints): string[] {
 
 export function OutfitInspector({
   approach,
+  parsed,
   constraints,
   selectedSlot,
   onSelectSlot,
@@ -133,6 +138,11 @@ export function OutfitInspector({
   hideHead,
   hideBack,
 }: OutfitInspectorProps) {
+  const [pickerSlot, setPickerSlot] = useState<{
+    slot: EquipSlot;
+    label: string;
+    currentItemId: number;
+  } | null>(null);
   const constraintBadges = buildConstraintBadges(constraints);
 
   // Refresh Wowhead hover tooltips whenever outfit items change
@@ -310,6 +320,23 @@ export function OutfitInspector({
                     </div>
                   </div>
 
+                  <button
+                    type="button"
+                    className="btn-browse-db"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPickerSlot({
+                        slot: meta.slot,
+                        label: meta.label,
+                        currentItemId: item.id,
+                      });
+                    }}
+                    title={`Browse all ${meta.label} items in the Blizzard DB2 database`}
+                  >
+                    <Database size={13} />
+                    <span>Browse DB</span>
+                  </button>
+
                   <span className="expand-chevron" aria-hidden="true">
                     {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   </span>
@@ -344,20 +371,36 @@ export function OutfitInspector({
               {/* Expanded Slot Inspector & Verified Alternatives Drawer */}
               {isExpanded && (
                 <div className="slot-drawer">
-                  <div className="slot-drawer__rationale">
-                    <strong>Artificer Rationale:</strong> {assignment.rationale}
-                    {item.visual.fxDescription && (
-                      <span className="fx-note"> · Visual FX: {item.visual.fxDescription}</span>
-                    )}
-                    {item.source.seasonNote && item.source.category === 'seasonal' && (
-                      <span className="fx-note"> · Seasonal Note: {item.source.seasonNote}</span>
-                    )}
+                  <div className="slot-drawer__top">
+                    <div className="slot-drawer__rationale">
+                      <strong>Artificer Rationale:</strong> {assignment.rationale}
+                      {item.visual.fxDescription && (
+                        <span className="fx-note"> · Visual FX: {item.visual.fxDescription}</span>
+                      )}
+                      {item.source.seasonNote && item.source.category === 'seasonal' && (
+                        <span className="fx-note"> · Seasonal Note: {item.source.seasonNote}</span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-browse-db btn-browse-db--drawer"
+                      onClick={() =>
+                        setPickerSlot({
+                          slot: meta.slot,
+                          label: meta.label,
+                          currentItemId: item.id,
+                        })
+                      }
+                    >
+                      <Database size={13} />
+                      <span>Choose Any {meta.label} from Database…</span>
+                    </button>
                   </div>
 
                   {assignment.alternatives.length > 0 && (
                     <div className="alt-section">
                       <span className="alt-section__title">
-                        Verified Slot Alternatives (Click to Swap Live in 3D &amp; Wowhead URL)
+                        Prompt-Coordinated Alternatives (Click to Swap Live in 3D &amp; Wowhead URL)
                       </span>
                       <div className="alt-grid">
                         {assignment.alternatives.map((alt) => {
@@ -403,6 +446,17 @@ export function OutfitInspector({
           );
         })}
       </div>
+
+      {pickerSlot && (
+        <SlotDatabasePicker
+          slot={pickerSlot.slot}
+          slotLabel={pickerSlot.label}
+          currentItemId={pickerSlot.currentItemId}
+          parsed={parsed}
+          onSelectItem={onSwapSlotItem}
+          onClose={() => setPickerSlot(null)}
+        />
+      )}
     </section>
   );
 }

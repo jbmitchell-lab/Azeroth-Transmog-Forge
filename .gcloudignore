@@ -1,0 +1,22 @@
+# Cloud Run --no-build deployment ignore list
+# Keeps dist/, node_modules/, public/, and server/ for direct Node.js execution
+.git/
+.github/
+.gitignore
+.env*
+.venv/
+venv/
+__pycache__/
+*.pyc
+.next/cache/
+node_modules/.cache/
+.cache/
+.turbo/
+coverage/
+*.map
+*.d.ts
+*.tsbuildinfo
+/scripts/
+/src/
+/Dockerfile
+/README.md

@@ -196,6 +196,14 @@ export interface CharacterReference {
   matchedPhrase: string;
 }
 
+export interface EquippedArmoryItem {
+  itemId: number;
+  name: string;
+  icon?: string;
+  itemLevel?: number;
+  bonusId?: number;
+}
+
 export interface ResolvedCharacterProfile {
   name: string;
   realmName: string;
@@ -215,6 +223,7 @@ export interface ResolvedCharacterProfile {
   equippedWeaponMode?: 'mh-oh' | '2h' | 'dual' | 'ranged';
   mainHandName?: string;
   offHandName?: string;
+  equippedItems?: Partial<Record<EquipSlot, EquippedArmoryItem>>;
   provider: 'raider-io' | 'blizzard-api';
 }
 
@@ -236,6 +245,7 @@ export interface PromptConstraints {
   preferMinimalGlow: boolean;
   colorKeywords: string[];
   loreKeywords: string[];
+  promptKeywords: string[];
   creativeBrief?: string;
 }
 

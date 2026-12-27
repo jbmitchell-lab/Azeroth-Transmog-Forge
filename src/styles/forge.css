@@ -2122,3 +2122,334 @@ body::after {
     height: 440px;
   }
 }
+
+/* =========================================================================
+   Forge Processing Feedback Strip & Slot Database Picker (Obsidian & Brass)
+   ========================================================================= */
+.forge-feedback {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 168, 83, 0.28);
+  background: rgba(24, 28, 38, 0.85);
+  font-size: 0.86rem;
+  color: #e4e8f0;
+}
+
+.forge-feedback--busy {
+  border-color: rgba(212, 168, 83, 0.55);
+  background: rgba(34, 30, 22, 0.88);
+}
+
+.forge-feedback__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.forge-feedback__ok-icon {
+  color: #4ade80;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.forge-feedback__content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.forge-feedback__summary strong {
+  color: #f4d38c;
+}
+
+.forge-feedback__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.feedback-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+}
+
+.feedback-chip--kw {
+  background: rgba(212, 168, 83, 0.14);
+  border-color: rgba(212, 168, 83, 0.38);
+  color: #f4d38c;
+}
+
+.btn-browse-db {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(212, 168, 83, 0.35);
+  background: rgba(212, 168, 83, 0.1);
+  color: #f4d38c;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-browse-db:hover {
+  background: rgba(212, 168, 83, 0.22);
+  border-color: rgba(212, 168, 83, 0.65);
+}
+
+.slot-drawer__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.slot-drawer__top .slot-drawer__rationale {
+  flex: 1;
+  min-width: 220px;
+}
+
+.db-picker-modal {
+  width: min(940px, 94vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: #12151d;
+  border: 1px solid rgba(212, 168, 83, 0.35);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+.db-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #171b26;
+}
+
+.db-picker-header__title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #f4d38c;
+}
+
+.db-picker-header__title h3 {
+  margin: 0;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 1.05rem;
+  color: #f8fafc;
+}
+
+.db-picker-header__title p {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: #94a3b8;
+}
+
+.db-picker-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: #141822;
+}
+
+.db-picker-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #0d1017;
+  color: #94a3b8;
+}
+
+.db-picker-search input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: #f8fafc;
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.db-picker-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.db-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.db-filter-pill--active {
+  background: rgba(212, 168, 83, 0.18);
+  border-color: rgba(212, 168, 83, 0.55);
+  color: #f4d38c;
+}
+
+.db-exp-select {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #0d1017;
+  color: #e2e8f0;
+  font-size: 0.78rem;
+}
+
+.db-picker-grid {
+  padding: 16px 20px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 10px;
+  flex: 1;
+}
+
+.db-item-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #181c27;
+  color: #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.db-item-card:hover {
+  border-color: rgba(212, 168, 83, 0.55);
+  background: #1e2433;
+}
+
+.db-item-card--equipped {
+  border-color: rgba(74, 222, 128, 0.55);
+  background: rgba(22, 46, 35, 0.45);
+}
+
+.db-item-card__icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+  background: #0d1017;
+}
+
+.db-item-card__icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.db-item-card__swatch {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.db-item-card__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.db-item-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.db-item-card__name {
+  font-size: 0.84rem;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-equipped-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.68rem;
+  color: #4ade80;
+  flex-shrink: 0;
+}
+
+.db-item-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.db-item-card__foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: #64748b;
+  margin-top: 3px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.db-item-card__fid {
+  color: #d4a853;
+}
+
+.db-picker-empty {
+  grid-column: 1 / -1;
+  padding: 28px;
+  text-align: center;
+  color: #94a3b8;
+  font-size: 0.9rem;
+}
+
+.db-picker-more {
+  padding: 12px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  justify-content: center;
+  background: #141822;
+}

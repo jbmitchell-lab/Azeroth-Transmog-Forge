@@ -238,6 +238,10 @@ export interface PromptOverrides {
   primaryTheme?: WowTheme;
   includeLegacyIfEarned?: boolean;
   region?: WowRegion;
+  fallbackRaceId?: number;
+  fallbackGender?: 0 | 1;
+  fallbackClassId?: number;
+  fallbackTheme?: WowTheme;
 }
 
 const COLOR_KEYWORDS = [
@@ -394,7 +398,32 @@ function extractPromptConstraints(
   const colorKeywords = COLOR_KEYWORDS.filter((kw) => includesWord(lower, kw));
   const loreKeywords = LORE_KEYWORDS.filter((kw) => includesWord(lower, kw));
 
-  // Synthesize a concise creative brief when specific directives or rich language are present
+  // Extract all meaningful descriptive tokens from the user's actual text so arbitrary
+  // aesthetics ("pirate", "wolf", "bone", "crimson", "desert", "plague", etc.) drive scoring.
+  const IGNORE_TOKENS = new Set([
+    ...NAME_STOPWORDS,
+    'with', 'without', 'using', 'wearing', 'want', 'need', 'like', 'some', 'very', 'more',
+    'less', 'only', 'just', 'that', 'this', 'from', 'into', 'over', 'under', 'based',
+    'instead', 'rather', 'than', 'dont', 'doesn', 'should', 'would', 'could', 'please',
+    'cool', 'nice', 'good', 'best', 'epic', 'awesome', 'great', 'new', 'modern', 'high',
+    'poly', 'pieces', 'piece', 'items', 'item', 'slot', 'slots', 'transmogs', 'outfits',
+    'sets', 'looks', 'colors', 'color', 'colour', 'vibe', 'vibes', 'aesthetic', 'style',
+    'inspired', 'body', 'race', 'class', 'spec', 'server', 'realm', 'kilt', 'kilts',
+    'robe', 'robes', 'pants', 'trousers', 'obtainable', 'farmable', 'available',
+    'helm', 'helmet', 'cloak', 'cape', 'hide', 'show', 'bare', 'weapon', 'weapons',
+  ]);
+  const promptKeywords = Array.from(
+    new Set(
+      cleanedPrompt
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, ' ')
+        .split(/\s+/)
+        .map((w) => w.replace(/^-+|-+$/g, ''))
+        .filter((w) => w.length >= 3 && !IGNORE_TOKENS.has(w))
+    )
+  ).slice(0, 12);
+
+  // Synthesize a concise creative brief that directly reflects what the user typed
   const briefParts: string[] = [];
   if (avoidRobeOrKilt) briefParts.push('armored trousers silhouette (no robes/kilts)');
   else if (preferRobeOrKilt) briefParts.push('robed/kilted caster silhouette');
@@ -408,13 +437,17 @@ function extractPromptConstraints(
   if (preferMinimalGlow) briefParts.push('grounded low-glow finish');
   if (colorKeywords.length > 0) briefParts.push(`${colorKeywords.join(' & ')} palette`);
   if (loreKeywords.length > 0) briefParts.push(`${loreKeywords.join(' / ')} aesthetic`);
+  const extraTokens = promptKeywords.filter(
+    (k) => !colorKeywords.includes(k) && !loreKeywords.includes(k)
+  );
+  if (extraTokens.length > 0) briefParts.push(`keywords: ${extraTokens.slice(0, 6).join(', ')}`);
   if (obtainableOnly) briefParts.push('strictly farmable pieces only');
 
   const creativeBrief =
     briefParts.length > 0
       ? `Targeting a ${THEME_PALETTES[primaryTheme].label.toLowerCase()} ${race.name} ${specName} ${wowClass.name} look featuring ${briefParts.join(', ')}.`
-      : cleanedPrompt.length > 10
-        ? `Synthesizing high-polygon ${THEME_PALETTES[primaryTheme].label.toLowerCase()} builds tailored to ${race.name} ${specName} ${wowClass.name} proportions.`
+      : cleanedPrompt.length > 3
+        ? `Synthesizing ${THEME_PALETTES[primaryTheme].label.toLowerCase()} builds for ${race.name} ${specName} ${wowClass.name} from "${cleanedPrompt.slice(0, 80)}".`
         : undefined;
 
   return {
@@ -428,6 +461,7 @@ function extractPromptConstraints(
     preferMinimalGlow,
     colorKeywords,
     loreKeywords,
+    promptKeywords,
     creativeBrief,
   };
 }
@@ -489,13 +523,16 @@ export function parseTransmogPrompt(
         : promptRace;
 
   if (!detectedRace) {
-    detectedRace = promptRace ?? RACES.find((r) => r.id === 34)!;
+    detectedRace =
+      (overrides?.fallbackRaceId !== undefined
+        ? RACES.find((r) => r.id === overrides.fallbackRaceId)
+        : undefined) ?? RACES.find((r) => r.id === 34)!;
   } else {
     detectedSignals.push(`Race: ${detectedRace.name} (ID ${detectedRace.id})`);
   }
 
-  // Stage 3: Detect Gender (Priority: Manual Override > Resolved Armory Character > Prompt Text > Default Male)
-  let gender: 0 | 1 = 0;
+  // Stage 3: Detect Gender (Priority: Manual Override > Resolved Armory Character > Prompt Text > Fallback > Default Male)
+  let gender: 0 | 1 = overrides?.fallbackGender ?? 0;
   if (overrides?.gender !== undefined) {
     gender = overrides.gender;
   } else if (resolvedCharacter) {
@@ -556,6 +593,9 @@ export function parseTransmogPrompt(
       ? CLASSES.find((c) => c.id === resolvedCharacter.classId)
       : undefined) ??
     promptClass ??
+    (overrides?.fallbackClassId !== undefined
+      ? CLASSES.find((c) => c.id === overrides.fallbackClassId)
+      : undefined) ??
     CLASSES.find((c) => c.id === 7)!;
 
   const validPromptSpec = promptSpecName
@@ -592,6 +632,7 @@ export function parseTransmogPrompt(
     iron: 0,
   };
 
+  let explicitThemeHits = 0;
   for (const [themeId, palette] of Object.entries(THEME_PALETTES) as [
     WowTheme,
     (typeof THEME_PALETTES)[WowTheme],
@@ -600,6 +641,7 @@ export function parseTransmogPrompt(
       if (includesWord(lower, kw)) {
         const weight = kw === 'dark' || kw === 'elemental' || kw === 'dwarf' ? 1.5 : 3;
         themeScores[themeId] += weight;
+        explicitThemeHits++;
       }
     }
   }
@@ -620,7 +662,11 @@ export function parseTransmogPrompt(
     (a, b) => b[1] - a[1]
   );
 
-  const primaryTheme: WowTheme = overrides?.primaryTheme ?? sortedThemes[0][0];
+  const primaryTheme: WowTheme =
+    overrides?.primaryTheme ??
+    (explicitThemeHits === 0 && overrides?.fallbackTheme
+      ? overrides.fallbackTheme
+      : sortedThemes[0][0]);
   const secondaryTheme: WowTheme | undefined = sortedThemes.find(
     ([t, s]) => t !== primaryTheme && s >= 1.2
   )?.[0];

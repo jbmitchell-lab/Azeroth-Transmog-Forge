@@ -107,8 +107,59 @@ function isTwoHandedWeapon(item: TransmogItem): boolean {
   return item.tags.includes('2h');
 }
 
+const PROMPT_SYNONYMS: Record<string, string[]> = {
+  pirate: ['plunder', 'buccaneer', 'corsair', 'captain', 'kul tiras', 'freehold', 'deckhand', 'tricorn', 'cutlass', 'swashbuckler'],
+  buccaneer: ['pirate', 'plunder', 'corsair', 'freehold', 'kul tiras'],
+  crimson: ['blood', 'scarlet', 'ruby', 'red', 'sanguine', 'venthyr', 'revendreth', 'sinful', 'vampire'],
+  red: ['crimson', 'blood', 'scarlet', 'ruby', 'flame', 'ember', 'infernal'],
+  blood: ['crimson', 'sanguine', 'venthyr', 'revendreth', 'scarlet', 'red', 'bloodied'],
+  gold: ['gilded', 'golden', 'radiant', 'sun', 'solar', 'lightforged', 'crusader', 'brass', 'auric'],
+  golden: ['gold', 'gilded', 'radiant', 'sun', 'lightforged'],
+  silver: ['steel', 'argent', 'moon', 'lunar', 'platinum', 'valkyr', 'chrome'],
+  green: ['emerald', 'jade', 'fel', 'venom', 'moss', 'forest', 'plague', 'blight', 'nature'],
+  emerald: ['green', 'dream', 'amirdrassil', 'wild', 'nature', 'jade'],
+  blue: ['azure', 'cobalt', 'sapphire', 'frost', 'ice', 'storm', 'tide', 'ocean', 'glacier'],
+  purple: ['violet', 'void', 'amethyst', 'shadow', 'arcane', 'twilight', 'cosmic', 'ethereal'],
+  black: ['obsidian', 'ebony', 'dark', 'shadow', 'iron', 'basalt', 'ash', 'void'],
+  white: ['ivory', 'pearl', 'argent', 'holy', 'light', 'alabaster', 'snow', 'angelic'],
+  bone: ['skull', 'skeletal', 'maldraxxus', 'necrolord', 'death', 'undead', 'gravelord', 'rib'],
+  skull: ['bone', 'skeletal', 'death', 'maldraxxus', 'necrolord', 'reaper'],
+  wolf: ['fang', 'lupine', 'frostwolf', 'savage', 'feral', 'pelt', 'fur', 'pack', 'beast'],
+  dragon: ['drake', 'wyrm', 'scale', 'draconic', 'aspect', 'obsidian', 'neltharion', 'dragonflight'],
+  knight: ['crusader', 'vanguard', 'templar', 'paladin', 'justicar', 'sentinel', 'plate', 'royal'],
+  royal: ['regal', 'crown', 'sovereign', 'imperial', 'noble', 'king', 'queen', 'gilded'],
+  tribal: ['primal', 'savage', 'totem', 'zandalari', 'troll', 'fur', 'bone', 'fang', 'wild'],
+  viking: ['valarjar', 'vrykul', 'stormheim', 'nordic', 'thane', 'frost', 'valkyr', 'rune'],
+  valkyrie: ['valkyr', 'valarjar', 'angelic', 'wing', 'radiant', 'kyrian', 'bastion'],
+  angel: ['kyrian', 'bastion', 'wing', 'halo', 'seraph', 'radiant', 'light'],
+  demon: ['fel', 'infernal', 'demonic', 'legion', 'sargeras', 'abyssal', 'illidari', 'horned'],
+  plague: ['blight', 'maldraxxus', 'pestilence', 'toxic', 'venom', 'rot', 'undead'],
+  witch: ['drust', 'covens', 'hex', 'wicked', 'thorn', 'swamp', 'haunted', 'shadow'],
+  swamp: ['marsh', 'bog', 'drust', 'moss', 'blight', 'venom', 'thorn'],
+  desert: ['sand', 'dune', 'sun', 'uldum', 'scarab', 'bronze', 'nomad', 'wasteland'],
+  ocean: ['tide', 'sea', 'nautical', 'abyssal', 'coral', 'kul tiras', 'storm', 'mariner'],
+  ranger: ['scout', 'hunter', 'stalker', 'strider', 'hood', 'wild', 'forest', 'pathfinder'],
+  assassin: ['shadow', 'nightblade', 'slayer', 'stealth', 'hood', 'mask', 'silent', 'venom'],
+  steampunk: ['mechagon', 'clockwork', 'tinker', 'gear', 'brass', 'copper', 'goggles', 'gnome'],
+  cosmic: ['celestial', 'astral', 'star', 'constellation', 'void', 'arcane', 'ethereal', 'midnight'],
+};
+
+function expandPromptKeywords(keywords: string[]): { direct: string[]; synonyms: string[] } {
+  const direct = keywords.map((k) => k.toLowerCase());
+  const synSet = new Set<string>();
+  for (const kw of direct) {
+    const mapped = PROMPT_SYNONYMS[kw];
+    if (mapped) {
+      for (const s of mapped) {
+        if (!direct.includes(s)) synSet.add(s);
+      }
+    }
+  }
+  return { direct, synonyms: Array.from(synSet) };
+}
+
 /**
- * Multi-factor scoring function balancing Theme Synergy, Model Fidelity / Pixel Density,
+ * Multi-factor scoring function balancing Prompt Keywords, Theme Synergy, Model Fidelity,
  * Natural-Language Prompt Constraints (no kilt, weapon subtypes, colors, lore, glow),
  * Racial/Class Identity, and Active Obtainability.
  */
@@ -125,25 +176,27 @@ function scoreItem(
   let score = 0;
   const c = parsed.constraints;
 
-  // 1. Theme Alignment
+  // 1. Theme Alignment (Primary driver alongside prompt keywords)
   if (item.themes[0] === parsed.primaryTheme) {
-    score += 48;
+    score += 62;
   } else if (item.themes.includes(parsed.primaryTheme)) {
-    score += 35;
+    score += 44;
+  } else {
+    score -= 14;
   }
   if (parsed.secondaryTheme && item.themes.includes(parsed.secondaryTheme)) {
-    score += 14;
+    score += 18;
   }
 
-  // 2. Model Fidelity & Pixel Density (Legion 88+ through Midnight 100 strongly favored)
-  score += item.fidelityScore * 0.55;
+  // 2. Model Fidelity & Pixel Density (Modern models favored without drowning out theme/prompt fit)
+  score += item.fidelityScore * 0.35;
   if (item.isLowPolyWarning || item.fidelityScore < 65) {
     score -= 42;
   }
 
   // Slight preference for hand-curated flagship items when constraints are neutral
-  if (isCuratedItem(item.id)) {
-    score += 12;
+  if (isCuratedItem(item.id) && (c.promptKeywords?.length ?? 0) === 0) {
+    score += 10;
   }
 
   // 3. Racial Heritage & Signature Class Identity Bonus
@@ -191,14 +244,30 @@ function scoreItem(
     }
   }
 
-  // 6. Color & Lore Keyword Resonance
-  if (c.colorKeywords.length > 0 || c.loreKeywords.length > 0) {
+  // 6. Direct Prompt Keyword, Synonym, Color & Lore Resonance (Drives true prompt coordination!)
+  const allKeywords = Array.from(
+    new Set([...(c.promptKeywords ?? []), ...c.colorKeywords, ...c.loreKeywords])
+  );
+  if (allKeywords.length > 0) {
     const searchable = `${item.name} ${item.setName ?? ''} ${item.source.sourceLabel} ${item.tags.join(' ')}`.toLowerCase();
-    for (const kw of c.colorKeywords) {
-      if (searchable.includes(kw)) score += 12;
+    const { direct, synonyms } = expandPromptKeywords(allKeywords);
+    let directHits = 0;
+    for (const kw of direct) {
+      if (searchable.includes(kw)) {
+        score += 34;
+        directHits++;
+      }
     }
-    for (const kw of c.loreKeywords) {
-      if (searchable.includes(kw)) score += 16;
+    let synHits = 0;
+    for (const syn of synonyms) {
+      if (searchable.includes(syn)) {
+        score += 16;
+        synHits++;
+        if (synHits >= 3) break;
+      }
+    }
+    if (directHits > 0) {
+      score += 12; // Extra coherence bonus for matching the user's exact words
     }
   }
 
@@ -289,6 +358,25 @@ function getSlotCandidates(slot: EquipSlot, parsed: ParsedPrompt): TransmogItem[
   );
 }
 
+/**
+ * Returns ALL compatible database items for a given slot, pre-sorted by coordination with the
+ * active prompt so users can browse/search the full 6,116-item Blizzard DB2 catalog per slot.
+ */
+export function getDatabaseItemsForSlot(
+  slot: EquipSlot,
+  parsed: ParsedPrompt
+): TransmogItem[] {
+  const catalog = getFullCatalog();
+  const compatible = catalog.filter(
+    (item) => item.slot === slot && isItemCompatible(item, parsed)
+  );
+  return compatible.sort(
+    (a, b) =>
+      scoreItem(b, parsed, { allowLegacy: true }) -
+      scoreItem(a, parsed, { allowLegacy: true })
+  );
+}
+
 function buildAlternativesList(
   slot: EquipSlot,
   chosen: TransmogItem,
@@ -302,7 +390,7 @@ function buildAlternativesList(
         scoreItem(a, parsed, { allowLegacy: !parsed.constraints.obtainableOnly })
     );
 
-  // Deduplicate by name so alternatives show distinct models
+  // Deduplicate by name so alternatives show distinct models, strongly preferring theme/prompt matches
   const unique: TransmogItem[] = [];
   const seenNames = new Set<string>([chosen.name]);
   if (chosen.modernAlternativeId) {
@@ -419,12 +507,18 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
     'wrist',
   ];
 
-  // Signature Dark Iron Lightning Shaman curated cross-expansion synergy (respecting user overrides!)
+  // Only apply the curated Dark Iron Lightning signature blend when the user hasn't entered
+  // custom aesthetic/color/lore keywords that should drive a fresh synthesis.
+  const hasCustomAestheticKeywords =
+    (c.promptKeywords?.length ?? 0) > 0 ||
+    c.colorKeywords.length > 0 ||
+    c.loreKeywords.length > 0;
   const isSignatureDarkIronLightningShaman =
     parsed.race.id === 34 &&
     parsed.wowClass.id === 7 &&
     parsed.primaryTheme === 'lightning' &&
-    !c.preferMinimalGlow;
+    !c.preferMinimalGlow &&
+    !hasCustomAestheticKeywords;
 
   const hasCustomWeaponRequest =
     c.preferredWeaponSubtypes.length > 0 || c.avoidWeaponSubtypes.length > 0;

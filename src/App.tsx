@@ -40,13 +40,13 @@ import type {
   WowTheme,
 } from './types/transmog';
 
-const DEFAULT_PROMPT =
-  'create a lightning themed transmog for my dark iron elemental shaman';
+const INITIAL_BOOTSTRAP_PROMPT =
+  'dark iron elemental shaman stormcaller';
 
 export function App() {
-  const [promptInput, setPromptInput] = useState(DEFAULT_PROMPT);
+  const [promptInput, setPromptInput] = useState('');
   const [forgeResult, setForgeResult] = useState<ForgeResult>(() => {
-    const initialParsed = parseTransmogPrompt(DEFAULT_PROMPT);
+    const initialParsed = parseTransmogPrompt(INITIAL_BOOTSTRAP_PROMPT);
     return forgeTransmogOptions(initialParsed);
   });
   const [catalogSize, setCatalogSize] = useState<number>(() => getCatalogSize());
@@ -64,10 +64,17 @@ export function App() {
   const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiKey());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isEnhancingAi, setIsEnhancingAi] = useState(false);
+  const [isForging, setIsForging] = useState(false);
+  const [lastForgedPrompt, setLastForgedPrompt] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const armoryAbortRef = useRef<AbortController | null>(null);
   const promptInputRef = useRef(promptInput);
+  const parsedRef = useRef(forgeResult.parsed);
+
+  useEffect(() => {
+    parsedRef.current = forgeResult.parsed;
+  }, [forgeResult.parsed]);
 
   useEffect(() => {
     promptInputRef.current = promptInput;
@@ -133,7 +140,15 @@ export function App() {
       resolvedProfile?: ResolvedCharacterProfile | null,
       keyOverride?: string
     ) => {
-      const parsed = parseTransmogPrompt(text, overrides, resolvedProfile);
+      const prevParsed = parsedRef.current;
+      const mergedOverrides: PromptOverrides = {
+        fallbackRaceId: prevParsed.race.id,
+        fallbackGender: prevParsed.gender,
+        fallbackClassId: prevParsed.wowClass.id,
+        fallbackTheme: prevParsed.primaryTheme,
+        ...overrides,
+      };
+      const parsed = parseTransmogPrompt(text, mergedOverrides, resolvedProfile);
 
       // Sync helm/cloak toggles if the prompt explicitly requested hiding them
       setHideHead(parsed.constraints.hideHeadRequested);
@@ -141,6 +156,7 @@ export function App() {
 
       const baseResult = forgeTransmogOptions(parsed);
       setForgeResult(baseResult);
+      setLastForgedPrompt(text.trim() || `${parsed.race.name} ${parsed.wowClass.name}`);
       setSelectedSlot('shoulder');
 
       const nextActive = baseResult.approaches.find((a) => a.id === activeApproachId);
@@ -213,65 +229,72 @@ export function App() {
       options?: { keyOverride?: string; forceGeneral?: boolean }
     ) => {
       setStatusNotice(null);
+      setIsForging(true);
 
-      // Ensure expanded DB2 catalog has finished loading before synthesizing
-      await loadExpandedDb2Catalog();
+      try {
+        // Ensure expanded DB2 catalog has finished loading before synthesizing
+        await loadExpandedDb2Catalog();
+        // Yield briefly so the user sees immediate visual processing feedback
+        await new Promise((r) => window.setTimeout(r, 160));
 
-      if (options?.forceGeneral) {
-        armoryAbortRef.current?.abort();
-        setCharacterAnchor({ status: 'idle' });
-        await synthesizeAndMaybeEnhance(text, overrides, null, options.keyOverride);
-        return;
-      }
-
-      const extracted = extractCharacterReference(text, overrides?.region);
-      if (extracted) {
-        const ref = extracted.reference;
-        if (
-          characterAnchor.status === 'resolved' &&
-          characterAnchor.profile &&
-          characterAnchor.profile.name.toLowerCase() === ref.name.toLowerCase() &&
-          characterAnchor.profile.realmSlug === ref.realmSlug &&
-          characterAnchor.profile.region === ref.region
-        ) {
-          await synthesizeAndMaybeEnhance(
-            text,
-            overrides,
-            characterAnchor.profile,
-            options?.keyOverride
-          );
+        if (options?.forceGeneral) {
+          armoryAbortRef.current?.abort();
+          setCharacterAnchor({ status: 'idle' });
+          await synthesizeAndMaybeEnhance(text, overrides, null, options.keyOverride);
           return;
         }
 
-        await resolveCharacterAnchor(ref, text, overrides);
-        return;
-      }
+        const extracted = extractCharacterReference(text, overrides?.region);
+        if (extracted) {
+          const ref = extracted.reference;
+          if (
+            characterAnchor.status === 'resolved' &&
+            characterAnchor.profile &&
+            characterAnchor.profile.name.toLowerCase() === ref.name.toLowerCase() &&
+            characterAnchor.profile.realmSlug === ref.realmSlug &&
+            characterAnchor.profile.region === ref.region
+          ) {
+            await synthesizeAndMaybeEnhance(
+              text,
+              overrides,
+              characterAnchor.profile,
+              options?.keyOverride
+            );
+            return;
+          }
 
-      if (characterAnchor.status === 'resolved' && characterAnchor.profile) {
-        const probeGeneral = parseTransmogPrompt(text);
-        const promptMentionsOwnRaceOrClass =
-          probeGeneral.detectedSignals.some((s) => s.startsWith('Race:')) &&
-          (probeGeneral.race.id !== characterAnchor.profile.raceId ||
-            probeGeneral.wowClass.id !== characterAnchor.profile.classId);
-
-        if (promptMentionsOwnRaceOrClass) {
-          setCharacterAnchor({ status: 'idle' });
-          await synthesizeAndMaybeEnhance(text, overrides, null, options?.keyOverride);
-        } else {
-          await synthesizeAndMaybeEnhance(
-            text,
-            overrides,
-            characterAnchor.profile,
-            options?.keyOverride
-          );
+          await resolveCharacterAnchor(ref, text, overrides);
+          return;
         }
-        return;
-      }
 
-      if (characterAnchor.status !== 'idle') {
-        setCharacterAnchor({ status: 'idle' });
+        if (characterAnchor.status === 'resolved' && characterAnchor.profile) {
+          const probeGeneral = parseTransmogPrompt(text);
+          const promptMentionsOwnRaceOrClass =
+            probeGeneral.detectedSignals.some((s) => s.startsWith('Race:')) &&
+            (probeGeneral.race.id !== characterAnchor.profile.raceId ||
+              probeGeneral.wowClass.id !== characterAnchor.profile.classId);
+
+          if (promptMentionsOwnRaceOrClass) {
+            setCharacterAnchor({ status: 'idle' });
+            await synthesizeAndMaybeEnhance(text, overrides, null, options?.keyOverride);
+          } else {
+            await synthesizeAndMaybeEnhance(
+              text,
+              overrides,
+              characterAnchor.profile,
+              options?.keyOverride
+            );
+          }
+          return;
+        }
+
+        if (characterAnchor.status !== 'idle') {
+          setCharacterAnchor({ status: 'idle' });
+        }
+        await synthesizeAndMaybeEnhance(text, overrides, null, options?.keyOverride);
+      } finally {
+        setIsForging(false);
       }
-      await synthesizeAndMaybeEnhance(text, overrides, null, options?.keyOverride);
     },
     [characterAnchor, resolveCharacterAnchor, synthesizeAndMaybeEnhance]
   );
@@ -427,6 +450,8 @@ export function App() {
             handleOverride({ includeLegacyIfEarned })
           }
           isEnhancingAi={isEnhancingAi}
+          isForging={isForging}
+          lastForgedPrompt={lastForgedPrompt}
         />
 
         {statusNotice && (
@@ -469,6 +494,7 @@ export function App() {
 
           <OutfitInspector
             approach={displayApproach}
+            parsed={forgeResult.parsed}
             constraints={forgeResult.parsed.constraints}
             selectedSlot={selectedSlot}
             onSelectSlot={setSelectedSlot}

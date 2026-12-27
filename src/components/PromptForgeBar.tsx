@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import {
   AlertCircle,
+  CheckCircle2,
   ExternalLink,
   Hammer,
   Loader2,
@@ -12,7 +13,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { CLASSES, EXAMPLE_PROMPTS, RACES, THEME_PALETTES } from '../data/wowMetadata';
+import { CLASSES, RACES, THEME_PALETTES } from '../data/wowMetadata';
 import { POPULAR_REALMS } from '../data/wowRealms';
 import type {
   CharacterAnchorState,
@@ -37,6 +38,8 @@ interface PromptForgeBarProps {
   onOverrideTheme: (theme: WowTheme) => void;
   onToggleLegacy: (include: boolean) => void;
   isEnhancingAi: boolean;
+  isForging: boolean;
+  lastForgedPrompt: string | null;
 }
 
 const REGIONS: WowRegion[] = ['us', 'eu', 'kr', 'tw'];
@@ -65,6 +68,8 @@ export function PromptForgeBar({
   onOverrideTheme,
   onToggleLegacy,
   isEnhancingAi,
+  isForging,
+  lastForgedPrompt,
 }: PromptForgeBarProps) {
   const [importOpen, setImportOpen] = useState(false);
   const [charNameInput, setCharNameInput] = useState('');
@@ -73,7 +78,6 @@ export function PromptForgeBar({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!promptValue.trim()) return;
     onSubmitPrompt(promptValue);
   };
 
@@ -86,6 +90,8 @@ export function PromptForgeBar({
 
   const activeRegion =
     characterAnchor.profile?.region ?? characterAnchor.reference?.region ?? 'us';
+
+  const isBusy = isForging || isEnhancingAi || characterAnchor.status === 'loading';
 
   return (
     <section className="prompt-forge" aria-label="Natural-Language Transmog Request">
@@ -101,14 +107,14 @@ export function PromptForgeBar({
             className="prompt-input"
             value={promptValue}
             onChange={(e) => onPromptChange(e.target.value)}
-            placeholder='Try a general request or name a toon, e.g. "lightning transmog for Tugwater on Moon Guard"'
+            placeholder='Describe your transmog (e.g. "crimson pirate warrior, no helm, axes") or name a toon ("Tugwater on Moon Guard")…'
           />
           <button
             id="btn-toggle-armory-import"
             type="button"
             className={`btn-armory-toggle ${importOpen ? 'btn-armory-toggle--open' : ''}`}
             onClick={() => setImportOpen((v) => !v)}
-            title="Manually import a WoW character by Name & Realm via Raider.IO"
+            title="Import a WoW character by Name & Realm via Raider.IO"
           >
             <UserPlus size={15} />
             <span>Import Toon</span>
@@ -117,10 +123,10 @@ export function PromptForgeBar({
             id="btn-forge-transmog"
             type="submit"
             className="btn-primary"
-            disabled={isEnhancingAi || characterAnchor.status === 'loading'}
+            disabled={isBusy}
           >
-            {isEnhancingAi || characterAnchor.status === 'loading' ? (
-              <Sparkles size={16} />
+            {isBusy ? (
+              <Loader2 size={16} className="spin-icon" />
             ) : (
               <Hammer size={16} />
             )}
@@ -128,8 +134,10 @@ export function PromptForgeBar({
               {characterAnchor.status === 'loading'
                 ? 'Lookup…'
                 : isEnhancingAi
-                  ? 'Forging…'
-                  : 'Forge Concepts'}
+                  ? 'AI Directing…'
+                  : isForging
+                    ? 'Forging…'
+                    : 'Forge Concepts'}
             </span>
           </button>
         </div>
@@ -396,30 +404,62 @@ export function PromptForgeBar({
         </div>
       )}
 
-      {/* Preset Prompt Chips */}
-      <div className="preset-row" aria-label="Curated Example Prompts">
-        <span className="preset-row__label">Presets:</span>
-        <div className="preset-chips">
-          {EXAMPLE_PROMPTS.map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              className={`preset-chip ${
-                promptValue.toLowerCase() === preset.prompt.toLowerCase()
-                  ? 'preset-chip--active'
-                  : ''
-              }`}
-              onClick={() => {
-                onPromptChange(preset.prompt);
-                onSubmitPrompt(preset.prompt);
-              }}
-            >
-              <span>{preset.label}</span>
-              <span className="preset-chip__tag">{preset.tag}</span>
-            </button>
-          ))}
+      {/* Live Forge Processing & Prompt Comprehension Strip (Replaces unsolicited presets) */}
+      {(isBusy || lastForgedPrompt) && (
+        <div
+          className={`forge-feedback ${isBusy ? 'forge-feedback--busy' : 'forge-feedback--ready'}`}
+          role="status"
+          aria-live="polite"
+        >
+          {isBusy ? (
+            <div className="forge-feedback__row">
+              <Loader2 size={15} className="spin-icon" />
+              <span>
+                {characterAnchor.status === 'loading'
+                  ? 'Querying Raider.IO Armory for character profile & equipped gear…'
+                  : isEnhancingAi
+                    ? 'Gemini Artificer is curating verified Blizzard DB2 pieces for your description…'
+                    : 'Analyzing your description & coordinating gear across the Blizzard DB2 catalog…'}
+              </span>
+            </div>
+          ) : (
+            <div className="forge-feedback__row">
+              <CheckCircle2 size={15} className="forge-feedback__ok-icon" />
+              <div className="forge-feedback__content">
+                <span className="forge-feedback__summary">
+                  <strong>Forged:</strong> {parsed.race.name} {parsed.gender === 0 ? 'Male' : 'Female'}{' '}
+                  {parsed.specName} {parsed.wowClass.name} ·{' '}
+                  <strong>{THEME_PALETTES[parsed.primaryTheme].label}</strong>
+                </span>
+                <div className="forge-feedback__chips">
+                  {parsed.constraints.promptKeywords.map((kw) => (
+                    <span key={`kw-${kw}`} className="feedback-chip feedback-chip--kw">
+                      <Sparkles size={10} /> {kw}
+                    </span>
+                  ))}
+                  {parsed.constraints.avoidRobeOrKilt && (
+                    <span className="feedback-chip">No Robes / Kilts</span>
+                  )}
+                  {parsed.constraints.preferredWeaponSubtypes.map((w) => (
+                    <span key={`wpn-${w}`} className="feedback-chip">
+                      Weapon: {w.replace('1h-', '1H ').replace('2h-', '2H ')}
+                    </span>
+                  ))}
+                  {parsed.constraints.obtainableOnly && (
+                    <span className="feedback-chip">Obtainable Only</span>
+                  )}
+                  {parsed.constraints.hideHeadRequested && (
+                    <span className="feedback-chip">Helm Hidden</span>
+                  )}
+                  {parsed.constraints.hideBackRequested && (
+                    <span className="feedback-chip">Cloak Hidden</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       {/* Live Parsed Intent & Character Parameter Override Strip */}
       <div className="intent-bar" aria-label="Detected Character and Theme Parameters">
