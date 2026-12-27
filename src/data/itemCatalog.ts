@@ -1,9 +1,20 @@
 import type { TransmogItem } from '../types/transmog';
+import db2DisplayMapRaw from './db2DisplayMap.json';
+
+interface Db2DisplayEntry {
+  displayId: number;
+  inventoryType: number;
+  isRobe?: boolean;
+  icon?: string | null;
+  weaponSubtype?: string | null;
+}
+
+const DB2_DISPLAY_MAP = db2DisplayMapRaw as Record<string, Db2DisplayEntry>;
 
 /**
  * Data-grounded World of Warcraft Transmog Item Catalog.
- * All item IDs and raid/PvP/heritage/cosmetic bonus IDs are verified against
- * official Blizzard DBC tables (SimulationCraft & AllTheThings, through WoW: Midnight).
+ * All item IDs, display IDs, and raid/PvP/heritage/cosmetic bonus IDs are verified against
+ * official Blizzard Retail DB2 tables (ItemAppearance, ItemModifiedAppearance, ItemSparse, TransmogSet).
  */
 export const ITEM_CATALOG: TransmogItem[] = [
   // =========================================================================
@@ -5337,6 +5348,80 @@ export const ITEM_CATALOG: TransmogItem[] = [
   },
 ];
 
+// Hydrate every curated item with its exact verified Blizzard DB2 Display ID & InventoryType
+const ITEM_BY_ID = new Map<number, TransmogItem>();
+for (const item of ITEM_CATALOG) {
+  const db2 = DB2_DISPLAY_MAP[String(item.id)];
+  if (db2) {
+    item.displayId = db2.displayId;
+    item.inventoryType = db2.inventoryType;
+    if (db2.isRobe) {
+      item.visual.isRobe = true;
+    }
+    if (db2.icon && !item.icon) {
+      item.icon = db2.icon;
+    }
+    if (db2.weaponSubtype && !item.weaponSubtype) {
+      item.weaponSubtype = db2.weaponSubtype;
+    }
+  }
+  ITEM_BY_ID.set(item.id, item);
+}
+
+let expandedItems: TransmogItem[] = [];
+let fullCatalogCache: TransmogItem[] = [...ITEM_CATALOG];
+let expandedLoadPromise: Promise<number> | null = null;
+
+/**
+ * Lazily loads the 6,100-item verified Legion-Midnight DB2 catalog from public/data/expandedDb2Catalog.json
+ * without bloating the main JavaScript bundle.
+ */
+export function loadExpandedDb2Catalog(): Promise<number> {
+  if (expandedLoadPromise) return expandedLoadPromise;
+
+  const base =
+    typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
+      ? import.meta.env.BASE_URL
+      : '/';
+  const url = `${base.endsWith('/') ? base : `${base}/`}data/expandedDb2Catalog.json`;
+
+  expandedLoadPromise = fetch(url)
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<TransmogItem[]>;
+    })
+    .then((items) => {
+      if (!Array.isArray(items)) return ITEM_CATALOG.length;
+      const fresh: TransmogItem[] = [];
+      for (const item of items) {
+        if (!item || typeof item.id !== 'number' || ITEM_BY_ID.has(item.id)) continue;
+        ITEM_BY_ID.set(item.id, item);
+        fresh.push(item);
+      }
+      expandedItems = fresh;
+      fullCatalogCache = [...ITEM_CATALOG, ...expandedItems];
+      return fullCatalogCache.length;
+    })
+    .catch(() => {
+      // Fallback cleanly to the 191 curated items if offline or static fetch unavailable
+      return ITEM_CATALOG.length;
+    });
+
+  return expandedLoadPromise;
+}
+
+export function getFullCatalog(): TransmogItem[] {
+  return fullCatalogCache;
+}
+
+export function getCatalogSize(): number {
+  return fullCatalogCache.length;
+}
+
+export function isCuratedItem(id: number): boolean {
+  return ITEM_CATALOG.some((item) => item.id === id);
+}
+
 export function getItemById(id: number): TransmogItem | undefined {
-  return ITEM_CATALOG.find((item) => item.id === id);
+  return ITEM_BY_ID.get(id);
 }

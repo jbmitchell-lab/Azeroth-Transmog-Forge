@@ -1,4 +1,6 @@
-import type { ForgeResult } from '../types/transmog';
+import type { ForgeResult, PromptConstraints } from '../types/transmog';
+import { applyAiCuratedResult, buildClientCandidatesForAi } from './forgeEngine';
+import { getBackendCapabilities } from './wowheadRuntime';
 
 const STORAGE_KEY = 'azeroth_forge_gemini_key';
 
@@ -22,51 +24,151 @@ export function saveGeminiKey(key: string): void {
   }
 }
 
-interface GeminiEnhancementResponse {
-  approaches: {
+interface AiForgeApiResponse {
+  stage1?: Partial<PromptConstraints>;
+  approaches?: {
     id: string;
-    conceptName: string;
-    aiCommentary: string;
+    conceptName?: string;
+    aiCommentary?: string;
+    picks?: Record<string, { id: number; rationale?: string }>;
   }[];
 }
 
 /**
- * Optional BYOK Gemini API enhancer.
- * Strictly grounded: Gemini receives our verified item IDs and builds bespoke
- * art-direction critique, lore framing, and silhouette theory without ever
- * hallucinating unverified item IDs.
+ * Two-Stage Grounded Gemini 2.5 Flash Transmog Director:
+ *   Stage 1 — Extracts nuanced creative brief, silhouette rules, weapon subtypes, colors & lore motifs.
+ *   Stage 2 — Actively curates verified Blizzard DB2 Item IDs across all 11 slots (never hallucinating IDs)
+ *             and writes tailored visual-synergy critiques.
+ *
+ * Uses the Express backend `/api/ai/forge` (supporting server GEMINI_API_KEY or user BYOK header)
+ * when available, and gracefully falls back to direct browser Gemini curation on static deployments.
  */
 export async function enhanceWithGemini(
   result: ForgeResult,
   apiKey: string
 ): Promise<ForgeResult> {
-  if (!apiKey.trim()) return result;
+  const caps = await getBackendCapabilities();
+  const trimmedKey = apiKey.trim();
 
-  const summaryPayload = {
-    prompt: result.parsed.rawPrompt,
-    character: `${result.parsed.gender === 0 ? 'Male' : 'Female'} ${result.parsed.race.name} ${result.parsed.specName} ${result.parsed.wowClass.name}`,
-    theme: result.parsed.primaryTheme,
-    approaches: result.approaches
-      .filter((a) => a.available)
-      .map((a) => ({
-        id: a.id,
-        currentName: a.conceptName,
-        items: Object.values(a.slots).map((s) => ({
-          slot: s.slot,
-          id: s.item.id,
-          name: s.item.name,
-          expansion: s.item.expansion,
-          availability: s.item.source.category,
-        })),
+  if (!trimmedKey && !caps.serverGeminiConfigured) {
+    return result;
+  }
+
+  const specObj = result.parsed.wowClass.specs.find(
+    (s) => s.name === result.parsed.specName
+  );
+  const weaponMode =
+    result.parsed.resolvedCharacter?.equippedWeaponMode ??
+    specObj?.weaponMode ??
+    result.parsed.wowClass.defaultWeaponMode;
+
+  const clientCandidatesBySlot = buildClientCandidatesForAi(result.parsed);
+  const approachesSummary = result.approaches
+    .filter((a) => a.available)
+    .map((a) => ({
+      id: a.id,
+      currentName: a.conceptName,
+      items: Object.values(a.slots).map((s) => ({
+        slot: s.slot,
+        id: s.item.id,
+        name: s.item.name,
+        expansion: s.item.expansion,
+        availability: s.item.source.category,
       })),
-  };
+    }));
 
-  const systemInstruction = `You are the Master Artificer of the Azeroth Transmog Forge. Given a player's transmog prompt and three data-grounded World of Warcraft outfit builds (with verified Blizzard item IDs), return JSON ONLY matching:
-{"approaches":[{"id":"mixed-custom","conceptName":"...","aiCommentary":"2 concise sentences critiquing color harmony, silhouette proportions for this race, and why these specific pieces work together."}]}
-Never invent item IDs. Keep conceptName evocative (2-5 words) and aiCommentary crisp and expert.`;
+  // Path A: Full-Stack Express Backend Two-Stage RAG Director (searches full 6,291 DB2 catalog!)
+  if (caps.ok) {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (trimmedKey) {
+      headers['x-gemini-api-key'] = trimmedKey;
+    }
+
+    const res = await fetch('/api/ai/forge', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: result.parsed.rawPrompt,
+        context: {
+          raceId: result.parsed.race.id,
+          raceName: result.parsed.race.name,
+          faction: result.parsed.race.faction,
+          gender: result.parsed.gender,
+          classId: result.parsed.wowClass.id,
+          className: result.parsed.wowClass.name,
+          specName: result.parsed.specName,
+          armorType: result.parsed.wowClass.armorType,
+          weaponMode,
+          primaryTheme: result.parsed.primaryTheme,
+        },
+        clientCandidatesBySlot,
+        approachesSummary,
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+      throw new Error(errBody.error || `AI Forge endpoint returned HTTP ${res.status}`);
+    }
+
+    const data = (await res.json()) as AiForgeApiResponse;
+    return applyAiCuratedResult(result, data.stage1, data.approaches ?? []);
+  }
+
+  // Path B: Direct Browser Fallback (for static GitHub Pages with BYOK key)
+  if (!trimmedKey) return result;
+
+  const compactMenu: Record<
+    string,
+    { id: number; name: string; exp: string; robe: boolean; weapon: string | null }[]
+  > = {};
+  for (const [slot, items] of Object.entries(clientCandidatesBySlot)) {
+    compactMenu[slot] = (items ?? []).slice(0, 8).map((item) => ({
+      id: item.id,
+      name: item.name,
+      exp: item.expansion,
+      robe: Boolean(item.visual.isRobe),
+      weapon: item.weaponSubtype ?? null,
+    }));
+  }
+
+  const systemInstruction = `You are the Master Artificer of the Azeroth Transmog Forge.
+Analyze the player's prompt carefully and select ONLY verified Item IDs present in menuBySlot for each slot (never invent IDs).
+Return JSON ONLY matching:
+{
+  "stage1": {
+    "creativeBrief": "2 crisp sentences capturing the mood, silhouette, colors, and constraints requested.",
+    "avoidRobeOrKilt": boolean,
+    "hideHeadRequested": boolean,
+    "hideBackRequested": boolean
+  },
+  "approaches": [
+    {
+      "id": "mixed-custom",
+      "conceptName": "2-5 evocative words",
+      "aiCommentary": "2 expert sentences explaining color flow, race proportions, and how the request was honored.",
+      "picks": { "head": { "id": 12345, "rationale": "1 short sentence" } }
+    },
+    {
+      "id": "curated-hybrid",
+      "conceptName": "...",
+      "aiCommentary": "...",
+      "picks": { ... }
+    },
+    {
+      "id": "iconic-tier",
+      "conceptName": "...",
+      "aiCommentary": "..."
+    }
+  ]
+}`;
 
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+      trimmedKey
+    )}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -75,12 +177,21 @@ Never invent item IDs. Keep conceptName evocative (2-5 words) and aiCommentary c
         contents: [
           {
             role: 'user',
-            parts: [{ text: JSON.stringify(summaryPayload) }],
+            parts: [
+              {
+                text: JSON.stringify({
+                  prompt: result.parsed.rawPrompt,
+                  character: `${result.parsed.gender === 0 ? 'Male' : 'Female'} ${result.parsed.race.name} ${result.parsed.specName} ${result.parsed.wowClass.name}`,
+                  approachesSummary,
+                  menuBySlot: compactMenu,
+                }),
+              },
+            ],
           },
         ],
         generationConfig: {
           responseMimeType: 'application/json',
-          temperature: 0.7,
+          temperature: 0.5,
         },
       }),
     }
@@ -94,20 +205,6 @@ Never invent item IDs. Keep conceptName evocative (2-5 words) and aiCommentary c
   const rawText: string | undefined = json?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!rawText) return result;
 
-  const parsedResp = JSON.parse(rawText) as GeminiEnhancementResponse;
-  const enhancedApproaches = result.approaches.map((app) => {
-    const match = parsedResp.approaches?.find((e) => e.id === app.id);
-    if (!match || !app.available) return app;
-    return {
-      ...app,
-      conceptName: match.conceptName || app.conceptName,
-      aiCommentary: match.aiCommentary,
-    };
-  });
-
-  return {
-    ...result,
-    approaches: enhancedApproaches,
-    engineMode: 'gemini-enhanced',
-  };
+  const parsedResp = JSON.parse(rawText) as AiForgeApiResponse;
+  return applyAiCuratedResult(result, parsedResp.stage1, parsedResp.approaches ?? []);
 }

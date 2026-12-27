@@ -4,8 +4,9 @@ import { ForgeHeader } from './components/ForgeHeader';
 import { GeminiSettingsModal } from './components/GeminiSettingsModal';
 import { OutfitInspector } from './components/OutfitInspector';
 import { PromptForgeBar } from './components/PromptForgeBar';
-import { DressingRoomCanvas } from './components/Sandbox3D/DressingRoomCanvas';
+import { InGameModelViewer } from './components/Viewer3D/InGameModelViewer';
 import { WowheadExportPanel } from './components/WowheadExportPanel';
+import { getCatalogSize, loadExpandedDb2Catalog } from './data/itemCatalog';
 import { THEME_PALETTES } from './data/wowMetadata';
 import { matchWowRealm, toRealmSlug } from './data/wowRealms';
 import { fetchCharacterFromRaiderIO } from './engine/armoryClient';
@@ -23,6 +24,10 @@ import {
   parseTransmogPrompt,
   type PromptOverrides,
 } from './engine/queryParser';
+import {
+  ensureWowheadTooltipsScript,
+  getBackendCapabilities,
+} from './engine/wowheadRuntime';
 import type {
   ApproachType,
   CharacterAnchorState,
@@ -44,6 +49,9 @@ export function App() {
     const initialParsed = parseTransmogPrompt(DEFAULT_PROMPT);
     return forgeTransmogOptions(initialParsed);
   });
+  const [catalogSize, setCatalogSize] = useState<number>(() => getCatalogSize());
+  const [serverGeminiConfigured, setServerGeminiConfigured] = useState(false);
+
   const [characterAnchor, setCharacterAnchor] = useState<CharacterAnchorState>({
     status: 'idle',
   });
@@ -59,6 +67,11 @@ export function App() {
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const armoryAbortRef = useRef<AbortController | null>(null);
+  const promptInputRef = useRef(promptInput);
+
+  useEffect(() => {
+    promptInputRef.current = promptInput;
+  }, [promptInput]);
 
   const activeApproach = useMemo(() => {
     const found = forgeResult.approaches.find((a) => a.id === activeApproachId);
@@ -71,8 +84,33 @@ export function App() {
     document.documentElement.style.setProperty('--theme-accent', pal.accentHex);
   }, [forgeResult.parsed.primaryTheme]);
 
+  // Hydrate the 6,100-item verified DB2 catalog, backend capabilities, and Wowhead tooltips on startup
   useEffect(() => {
+    let active = true;
+
+    ensureWowheadTooltipsScript();
+
+    getBackendCapabilities().then((caps) => {
+      if (active) {
+        setServerGeminiConfigured(caps.serverGeminiConfigured);
+      }
+    });
+
+    loadExpandedDb2Catalog().then((total) => {
+      if (!active) return;
+      setCatalogSize(total);
+      // Refresh slot alternatives & DB2 picks for the current prompt once full catalog loads
+      setForgeResult((prev) => {
+        if (prev.engineMode === 'gemini-enhanced') {
+          return { ...prev, catalogSize: total };
+        }
+        const refreshed = forgeTransmogOptions(prev.parsed);
+        return { ...refreshed, catalogSize: total };
+      });
+    });
+
     return () => {
+      active = false;
       armoryAbortRef.current?.abort();
     };
   }, []);
@@ -96,6 +134,11 @@ export function App() {
       keyOverride?: string
     ) => {
       const parsed = parseTransmogPrompt(text, overrides, resolvedProfile);
+
+      // Sync helm/cloak toggles if the prompt explicitly requested hiding them
+      setHideHead(parsed.constraints.hideHeadRequested);
+      setHideBack(parsed.constraints.hideBackRequested);
+
       const baseResult = forgeTransmogOptions(parsed);
       setForgeResult(baseResult);
       setSelectedSlot('shoulder');
@@ -106,29 +149,27 @@ export function App() {
       }
 
       const activeKey = keyOverride !== undefined ? keyOverride : geminiKey;
-      if (activeKey.trim()) {
+      if (activeKey.trim() || serverGeminiConfigured) {
         setIsEnhancingAi(true);
         try {
           const enhanced = await enhanceWithGemini(baseResult, activeKey);
           setForgeResult(enhanced);
+          if (enhanced.parsed.constraints.hideHeadRequested) setHideHead(true);
+          if (enhanced.parsed.constraints.hideBackRequested) setHideBack(true);
         } catch (err) {
           setStatusNotice(
-            `Gemini enhancement skipped (${
+            `Gemini AI Director skipped (${
               err instanceof Error ? err.message : 'network error'
-            }). Displaying verified local Forge results.`
+            }). Displaying verified local DB2 Forge results.`
           );
         } finally {
           setIsEnhancingAi(false);
         }
       }
     },
-    [activeApproachId, geminiKey]
+    [activeApproachId, geminiKey, serverGeminiConfigured]
   );
 
-  /**
-   * Resolves a CharacterReference via Option A (Raider.IO public Armory API),
-   * updating the base character identity cleanly or falling back gracefully.
-   */
   const resolveCharacterAnchor = useCallback(
     async (
       ref: CharacterReference,
@@ -165,12 +206,6 @@ export function App() {
     [synthesizeAndMaybeEnhance]
   );
 
-  /**
-   * Main dual-mode entry point:
-   * - If the prompt mentions a validated "<Name> on <Realm>" or "<Name>-<Realm>", triggers Character-Anchored Armory lookup.
-   * - If a character is already pinned via manual Import and the new prompt is general, keeps that pinned character as the base.
-   * - Otherwise runs fast synchronous General Prompt mode with zero network calls.
-   */
   const runForge = useCallback(
     async (
       text: string,
@@ -178,6 +213,9 @@ export function App() {
       options?: { keyOverride?: string; forceGeneral?: boolean }
     ) => {
       setStatusNotice(null);
+
+      // Ensure expanded DB2 catalog has finished loading before synthesizing
+      await loadExpandedDb2Catalog();
 
       if (options?.forceGeneral) {
         armoryAbortRef.current?.abort();
@@ -189,7 +227,6 @@ export function App() {
       const extracted = extractCharacterReference(text, overrides?.region);
       if (extracted) {
         const ref = extracted.reference;
-        // Reuse already-resolved profile immediately if same character+realm+region
         if (
           characterAnchor.status === 'resolved' &&
           characterAnchor.profile &&
@@ -210,12 +247,7 @@ export function App() {
         return;
       }
 
-      // No character mentioned in this prompt:
-      // If user clicked a general preset that specifies its own race/class or explicitly switched away,
-      // keep a resolved pinned character ONLY if they didn't type a different explicit race/class,
-      // or detach if the prompt came from an error state.
       if (characterAnchor.status === 'resolved' && characterAnchor.profile) {
-        // Check if prompt explicitly names a different race/class (e.g. clicking another preset chip)
         const probeGeneral = parseTransmogPrompt(text);
         const promptMentionsOwnRaceOrClass =
           probeGeneral.detectedSignals.some((s) => s.startsWith('Race:')) &&
@@ -236,7 +268,6 @@ export function App() {
         return;
       }
 
-      // Pure general prompt mode
       if (characterAnchor.status !== 'idle') {
         setCharacterAnchor({ status: 'idle' });
       }
@@ -261,9 +292,9 @@ export function App() {
         matchedPhrase: `${cleanName} on ${realmName}`,
       };
 
-      resolveCharacterAnchor(ref, promptInput);
+      resolveCharacterAnchor(ref, promptInputRef.current);
     },
-    [promptInput, resolveCharacterAnchor]
+    [resolveCharacterAnchor]
   );
 
   const handleChangeAnchorRegion = useCallback(
@@ -271,21 +302,21 @@ export function App() {
       const baseRef = characterAnchor.reference;
       if (!baseRef) return;
       const updatedRef: CharacterReference = { ...baseRef, region: newRegion };
-      resolveCharacterAnchor(updatedRef, promptInput);
+      resolveCharacterAnchor(updatedRef, promptInputRef.current);
     },
-    [characterAnchor.reference, promptInput, resolveCharacterAnchor]
+    [characterAnchor.reference, resolveCharacterAnchor]
   );
 
   const handleRetryAnchor = useCallback(() => {
     if (!characterAnchor.reference) return;
-    resolveCharacterAnchor(characterAnchor.reference, promptInput);
-  }, [characterAnchor.reference, promptInput, resolveCharacterAnchor]);
+    resolveCharacterAnchor(characterAnchor.reference, promptInputRef.current);
+  }, [characterAnchor.reference, resolveCharacterAnchor]);
 
   const handleDetachCharacter = useCallback(() => {
     armoryAbortRef.current?.abort();
     setCharacterAnchor({ status: 'idle' });
-    synthesizeAndMaybeEnhance(promptInput, undefined, null);
-  }, [promptInput, synthesizeAndMaybeEnhance]);
+    synthesizeAndMaybeEnhance(promptInputRef.current, undefined, null);
+  }, [synthesizeAndMaybeEnhance]);
 
   const handleOverride = useCallback(
     (patch: PromptOverrides) => {
@@ -353,7 +384,7 @@ export function App() {
   const handleSaveGeminiKey = (newKey: string) => {
     saveGeminiKey(newKey);
     setGeminiKey(newKey);
-    if (newKey.trim()) {
+    if (newKey.trim() || serverGeminiConfigured) {
       runForge(promptInput, undefined, { keyOverride: newKey });
     } else {
       setForgeResult((prev) => ({
@@ -368,7 +399,9 @@ export function App() {
     <div className="forge-app">
       <ForgeHeader
         hasGeminiKey={Boolean(geminiKey.trim())}
+        serverGeminiConfigured={serverGeminiConfigured}
         engineMode={forgeResult.engineMode}
+        catalogSize={catalogSize}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
@@ -413,18 +446,18 @@ export function App() {
 
         <div className="workspace-grid">
           <div className="workspace-left">
-            <DressingRoomCanvas
+            <InGameModelViewer
               race={forgeResult.parsed.race}
               gender={forgeResult.parsed.gender}
               theme={forgeResult.parsed.primaryTheme}
               slots={displayApproach.slots}
-              selectedSlot={selectedSlot}
-              onSelectSlot={(slot) => setSelectedSlot(slot)}
               hideHead={hideHead}
               onToggleHideHead={() => setHideHead((v) => !v)}
               hideBack={hideBack}
               onToggleHideBack={() => setHideBack((v) => !v)}
               conceptTitle={displayApproach.conceptName}
+              wowheadUrl={displayApproach.wowheadUrl}
+              resolvedCharacter={forgeResult.parsed.resolvedCharacter}
             />
 
             <WowheadExportPanel
@@ -436,6 +469,7 @@ export function App() {
 
           <OutfitInspector
             approach={displayApproach}
+            constraints={forgeResult.parsed.constraints}
             selectedSlot={selectedSlot}
             onSelectSlot={setSelectedSlot}
             onSwapSlotItem={handleSwapSlotItem}
@@ -448,6 +482,8 @@ export function App() {
       <GeminiSettingsModal
         open={settingsOpen}
         currentKey={geminiKey}
+        serverGeminiConfigured={serverGeminiConfigured}
+        catalogSize={catalogSize}
         onSaveKey={handleSaveGeminiKey}
         onClose={() => setSettingsOpen(false)}
       />

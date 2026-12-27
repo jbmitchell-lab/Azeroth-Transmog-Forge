@@ -4,6 +4,7 @@ import type {
   CharacterReference,
   ClassInfo,
   ParsedPrompt,
+  PromptConstraints,
   RaceInfo,
   ResolvedCharacterProfile,
   WowRegion,
@@ -239,6 +240,198 @@ export interface PromptOverrides {
   region?: WowRegion;
 }
 
+const COLOR_KEYWORDS = [
+  'black',
+  'charcoal',
+  'obsidian',
+  'silver',
+  'steel',
+  'gold',
+  'gilded',
+  'bronze',
+  'copper',
+  'brass',
+  'crimson',
+  'red',
+  'scarlet',
+  'cobalt',
+  'blue',
+  'azure',
+  'teal',
+  'emerald',
+  'green',
+  'violet',
+  'purple',
+  'white',
+  'ivory',
+  'bone',
+  'ash',
+  'slate',
+];
+
+const LORE_KEYWORDS = [
+  'blackrock',
+  'stormcaller',
+  'stormrider',
+  'primalist',
+  'pirate',
+  'buccaneer',
+  'viking',
+  'nordic',
+  'gladiator',
+  'crusader',
+  'knight',
+  'assassin',
+  'warden',
+  'ranger',
+  'tribal',
+  'troll',
+  'elven',
+  'thalassian',
+  'dwarven',
+  'titan',
+  'dragon',
+  'undead',
+  'scourge',
+  'weathered',
+  'battle-worn',
+  'regal',
+  'royal',
+  'savage',
+  'barbaric',
+  'samurai',
+  'monastic',
+  'inquisitor',
+];
+
+function mapWeaponWordToSubtypes(word: string): string[] {
+  const w = word.toLowerCase().trim();
+  if (/^2h[\s-]*axe|greataxe|battleaxe/.test(w)) return ['2h-axe'];
+  if (/^1h[\s-]*axe|hatchet|tomahawk/.test(w)) return ['1h-axe'];
+  if (/axe/.test(w)) return ['1h-axe', '2h-axe'];
+  if (/^2h[\s-]*(mace|hammer)|warhammer|maul|greatmace/.test(w)) return ['2h-mace'];
+  if (/^1h[\s-]*(mace|hammer)/.test(w)) return ['1h-mace'];
+  if (/mace|hammer/.test(w)) return ['1h-mace', '2h-mace'];
+  if (/greatsword|claymore|2h[\s-]*sword/.test(w)) return ['2h-sword'];
+  if (/1h[\s-]*sword/.test(w)) return ['1h-sword'];
+  if (/sword|blade|saber|scimitar/.test(w)) return ['1h-sword', '2h-sword'];
+  if (/staff|stave/.test(w)) return ['staff'];
+  if (/polearm|halberd|spear|glaive\s+polearm|pike|scythe/.test(w)) return ['polearm'];
+  if (/warglaive|glaive/.test(w)) return ['warglaive'];
+  if (/dagger|knife|dirk/.test(w)) return ['dagger'];
+  if (/fist|claw|knuckle/.test(w)) return ['fist'];
+  if (/crossbow/.test(w)) return ['crossbow'];
+  if (/bow|longbow/.test(w)) return ['bow'];
+  if (/gun|rifle|blunderbuss|musket/.test(w)) return ['gun'];
+  if (/wand/.test(w)) return ['wand'];
+  if (/shield|bulwark|buckler|ward/.test(w)) return ['shield'];
+  return [];
+}
+
+function extractPromptConstraints(
+  cleanedPrompt: string,
+  lower: string,
+  primaryTheme: WowTheme,
+  race: RaceInfo,
+  wowClass: ClassInfo,
+  specName: string
+): PromptConstraints {
+  const avoidRobeOrKilt =
+    /\b(no|not|without|avoid|skip|ditch|hate|minus)\s+(?:a\s+|any\s+)?(kilts?|robes?|skirts?|dresses?|vestments?)\b/i.test(
+      lower
+    ) || /\b(pants|trousers|leggings)\s+(only|instead)\b/i.test(lower);
+
+  const preferRobeOrKilt =
+    !avoidRobeOrKilt &&
+    /\b(kilt|robe|robes|vestments|skirt|long\s+coat)\b/i.test(lower);
+
+  // Separate rejected weapon clauses ("instead of fist weapons", "no fists", "without staff")
+  // BEFORE extracting positive weapon requests so "axes instead of fist weapons" parses 100% cleanly!
+  const avoidSet = new Set<string>();
+  const negativeWeaponRegex =
+    /\b(?:instead\s+of|rather\s+than|no|not|without|avoid|skip|ditch)\s+(?:a\s+|any\s+)?(fist\s+weapons?|fists?|claws?|staves?|staffs?|greataxes?|battleaxes?|2h[\s-]*axes?|1h[\s-]*axes?|axes?|warhammers?|mauls?|maces?|hammers?|greatswords?|claymores?|swords?|daggers?|polearms?|halberds?|spears?|warglaives?|glaives?|crossbows?|bows?|guns?|rifles?|shields?|wands?)\b/gi;
+
+  let positiveWeaponText = lower;
+  for (const match of lower.matchAll(negativeWeaponRegex)) {
+    for (const sub of mapWeaponWordToSubtypes(match[1])) {
+      avoidSet.add(sub);
+    }
+    positiveWeaponText = positiveWeaponText.replace(match[0], ' ');
+  }
+
+  const preferSet = new Set<string>();
+  const positiveWeaponRegex =
+    /\b(fist\s+weapons?|fists?|claws?|staves?|staffs?|greataxes?|battleaxes?|2h[\s-]*axes?|1h[\s-]*axes?|axes?|warhammers?|mauls?|maces?|hammers?|greatswords?|claymores?|swords?|daggers?|polearms?|halberds?|spears?|warglaives?|glaives?|crossbows?|bows?|guns?|rifles?|shields?|bulwarks?|wands?)\b/gi;
+
+  for (const match of positiveWeaponText.matchAll(positiveWeaponRegex)) {
+    for (const sub of mapWeaponWordToSubtypes(match[1])) {
+      if (!avoidSet.has(sub)) {
+        preferSet.add(sub);
+      }
+    }
+  }
+
+  const hideHeadRequested =
+    /\b(no|hide|without|bare)\s+(?:a\s+)?(helm|helmet|head|hat|hood|mask)\b|\bhelm\s+off\b|\bbareheaded\b/i.test(
+      lower
+    );
+
+  const hideBackRequested =
+    /\b(no|hide|without)\s+(?:a\s+)?(cloak|cape|back)\b|\bcloak\s+off\b|\bcape\s+off\b/i.test(
+      lower
+    );
+
+  const obtainableOnly =
+    /\b(obtainable\s+only|farmable\s+only|no\s+legacy|no\s+unobtainable|only\s+obtainable|available\s+now|still\s+obtainable)\b/i.test(
+      lower
+    );
+
+  const preferMinimalGlow =
+    /\b(minimal|minimalist|subtle|grounded|low[\s-]glow|no\s+glow|low[\s-]fantasy|realistic|gritty|weathered|tactical|understated|clean|sleek)\b/i.test(
+      lower
+    );
+
+  const colorKeywords = COLOR_KEYWORDS.filter((kw) => includesWord(lower, kw));
+  const loreKeywords = LORE_KEYWORDS.filter((kw) => includesWord(lower, kw));
+
+  // Synthesize a concise creative brief when specific directives or rich language are present
+  const briefParts: string[] = [];
+  if (avoidRobeOrKilt) briefParts.push('armored trousers silhouette (no robes/kilts)');
+  else if (preferRobeOrKilt) briefParts.push('robed/kilted caster silhouette');
+  if (preferSet.size > 0) {
+    briefParts.push(
+      `${Array.from(preferSet)
+        .map((w) => w.replace('1h-', '1H ').replace('2h-', '2H '))
+        .join('/')} weaponry`
+    );
+  }
+  if (preferMinimalGlow) briefParts.push('grounded low-glow finish');
+  if (colorKeywords.length > 0) briefParts.push(`${colorKeywords.join(' & ')} palette`);
+  if (loreKeywords.length > 0) briefParts.push(`${loreKeywords.join(' / ')} aesthetic`);
+  if (obtainableOnly) briefParts.push('strictly farmable pieces only');
+
+  const creativeBrief =
+    briefParts.length > 0
+      ? `Targeting a ${THEME_PALETTES[primaryTheme].label.toLowerCase()} ${race.name} ${specName} ${wowClass.name} look featuring ${briefParts.join(', ')}.`
+      : cleanedPrompt.length > 10
+        ? `Synthesizing high-polygon ${THEME_PALETTES[primaryTheme].label.toLowerCase()} builds tailored to ${race.name} ${specName} ${wowClass.name} proportions.`
+        : undefined;
+
+  return {
+    avoidRobeOrKilt,
+    preferRobeOrKilt,
+    preferredWeaponSubtypes: Array.from(preferSet),
+    avoidWeaponSubtypes: Array.from(avoidSet),
+    hideHeadRequested,
+    hideBackRequested,
+    obtainableOnly,
+    preferMinimalGlow,
+    colorKeywords,
+    loreKeywords,
+    creativeBrief,
+  };
+}
+
 export function parseTransmogPrompt(
   rawPrompt: string,
   overrides?: PromptOverrides,
@@ -365,7 +558,6 @@ export function parseTransmogPrompt(
     promptClass ??
     CLASSES.find((c) => c.id === 7)!;
 
-  // Spec priority: Manual override > explicit spec mentioned in prompt (if valid for class) > Armory active spec > default spec
   const validPromptSpec = promptSpecName
     ? detectedClass.specs.find((s) => s.name === promptSpecName)
     : undefined;
@@ -438,10 +630,29 @@ export function parseTransmogPrompt(
     detectedSignals.push(`Sub-Theme: ${THEME_PALETTES[secondaryTheme].label}`);
   }
 
+  // Stage 6: Extract deep silhouette, weapon, glow, color & availability directives
+  const constraints = extractPromptConstraints(
+    cleanedPrompt,
+    lower,
+    primaryTheme,
+    detectedRace,
+    detectedClass,
+    matchedSpec.name
+  );
+
+  if (constraints.avoidRobeOrKilt) detectedSignals.push('Directive: No Robes / Kilts');
+  if (constraints.preferredWeaponSubtypes.length > 0) {
+    detectedSignals.push(
+      `Weapons: ${constraints.preferredWeaponSubtypes.join(', ')}`
+    );
+  }
+  if (constraints.obtainableOnly) detectedSignals.push('Directive: Obtainable Only');
+
   const styleDescriptors = STYLE_TOKENS.filter((token) => includesWord(lower, token));
   const includeLegacyIfEarned =
     overrides?.includeLegacyIfEarned ??
-    LEGACY_OPT_IN_TOKENS.some((token) => includesWord(lower, token));
+    (!constraints.obtainableOnly &&
+      LEGACY_OPT_IN_TOKENS.some((token) => includesWord(lower, token)));
 
   return {
     mode,
@@ -458,5 +669,6 @@ export function parseTransmogPrompt(
     styleDescriptors,
     detectedSignals,
     includeLegacyIfEarned,
+    constraints,
   };
 }

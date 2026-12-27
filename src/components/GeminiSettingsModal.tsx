@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { KeyRound, ShieldCheck, X } from 'lucide-react';
+import { CheckCircle2, KeyRound, ShieldCheck, X } from 'lucide-react';
 
 interface GeminiSettingsModalProps {
   open: boolean;
   currentKey: string;
+  serverGeminiConfigured: boolean;
+  catalogSize: number;
   onSaveKey: (key: string) => void;
   onClose: () => void;
 }
@@ -11,6 +13,8 @@ interface GeminiSettingsModalProps {
 export function GeminiSettingsModal({
   open,
   currentKey,
+  serverGeminiConfigured,
+  catalogSize,
   onSaveKey,
   onClose,
 }: GeminiSettingsModalProps) {
@@ -30,7 +34,7 @@ export function GeminiSettingsModal({
         <div className="modal-card__head">
           <div className="modal-card__title-wrap">
             <KeyRound size={18} />
-            <h2 id="settings-modal-title">AI Forge Settings (Optional BYOK)</h2>
+            <h2 id="settings-modal-title">AI Artificer Settings (Gemini 2.5 Flash)</h2>
           </div>
           <button
             type="button"
@@ -43,14 +47,31 @@ export function GeminiSettingsModal({
         </div>
 
         <p className="modal-copy">
-          The Forge runs immediately offline using its built-in natural-language parser and
-          verified Blizzard item database. Optionally supply a <strong>Gemini API Key</strong>{' '}
-          (stored locally in your browser) to layer live <code>gemini-2.5-flash</code>{' '}
-          art-direction critiques and bespoke outfit titles on top of our verified item IDs.
+          <strong>Without an API key (Built-In Mode):</strong> The Forge runs immediately using its
+          local constraint engine (detecting race, class, kilts vs. pants, weapon types, colors, and
+          availability across <strong>{catalogSize.toLocaleString()} verified Blizzard DB2 items</strong>).
         </p>
 
+        <p className="modal-copy">
+          <strong>With a Gemini API key (Two-Stage AI Director):</strong> Live{' '}
+          <code>gemini-2.5-flash</code> reads nuanced lore, mood, and silhouette descriptions that
+          keyword rules miss, then <strong>actively selects real verified Blizzard Item IDs</strong>{' '}
+          from our DB2 catalog across all 11 slots and explains how the pieces work together.
+        </p>
+
+        {serverGeminiConfigured && (
+          <div className="modal-note modal-note--active">
+            <CheckCircle2 size={15} />
+            <span>
+              <strong>Server-side Gemini is already active!</strong> Your backend has{' '}
+              <code>GEMINI_API_KEY</code> configured, so you don’t need to paste a key here unless
+              you want to override it with your own.
+            </span>
+          </div>
+        )}
+
         <label className="modal-label" htmlFor="gemini-api-key-input">
-          Gemini API Key
+          Personal Gemini API Key (optional override, stored only in your browser)
         </label>
         <input
           id="gemini-api-key-input"
@@ -64,8 +85,9 @@ export function GeminiSettingsModal({
         <div className="modal-note">
           <ShieldCheck size={15} />
           <span>
-            Strict grounding enabled: Gemini only critiques and titles builds composed from
-            verified Blizzard Item IDs so Wowhead links never break.
+            Strict grounding enforced: Gemini can only pick verified Blizzard Item IDs from our
+            live DB2 catalog, so both the 3D in-game model and Wowhead Dressing Room links stay 100%
+            accurate.
           </span>
         </div>
 

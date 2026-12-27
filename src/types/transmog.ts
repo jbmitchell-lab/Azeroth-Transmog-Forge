@@ -135,6 +135,10 @@ export interface ItemSourceMeta {
 export interface TransmogItem {
   id: number;                 // Verified Blizzard Item ID
   bonusId?: number;           // Optional Wowhead difficulty/recolor bonus ID (e.g., 3563 = ToS Mythic)
+  displayId?: number;         // Verified Blizzard ItemDisplayInfoID for real in-game 3D model rendering
+  inventoryType?: number;     // Verified Blizzard InventoryType (1=Head, 3=Shoulder, 5/20=Chest/Robe, 14=Shield, 16=Back, etc.)
+  weaponSubtype?: string;     // e.g., '1h-axe', '2h-axe', '1h-mace', 'staff', 'fist', 'shield', 'bow'
+  icon?: string;              // Verified Blizzard icon slug (e.g., inv_helm_mail_raidshaman_q_01)
   name: string;
   slot: EquipSlot;
   armorType: ArmorType;
@@ -221,6 +225,20 @@ export interface CharacterAnchorState {
   errorMessage?: string;
 }
 
+export interface PromptConstraints {
+  avoidRobeOrKilt: boolean;
+  preferRobeOrKilt: boolean;
+  preferredWeaponSubtypes: string[];
+  avoidWeaponSubtypes: string[];
+  hideHeadRequested: boolean;
+  hideBackRequested: boolean;
+  obtainableOnly: boolean;
+  preferMinimalGlow: boolean;
+  colorKeywords: string[];
+  loreKeywords: string[];
+  creativeBrief?: string;
+}
+
 export interface ParsedPrompt {
   mode: 'general' | 'character-anchored';
   rawPrompt: string;
@@ -236,6 +254,7 @@ export interface ParsedPrompt {
   styleDescriptors: string[];
   detectedSignals: string[];
   includeLegacyIfEarned: boolean;
+  constraints: PromptConstraints;
 }
 
 export interface SlotAssignment {
@@ -281,4 +300,5 @@ export interface ForgeResult {
   approaches: TransmogApproach[];
   generatedAt: string;
   engineMode: 'grounded-local' | 'gemini-enhanced';
+  catalogSize?: number;
 }

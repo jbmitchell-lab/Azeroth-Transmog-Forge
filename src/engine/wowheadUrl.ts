@@ -1,110 +1,194 @@
 import type { EquipSlot, SlotAssignment } from '../types/transmog';
 
 /**
- * Official Wowhead Dressing Room hash encoder (WH.calc.hash v9),
- * matching Blizzard/Narcissus (NarciAPI.lua) encoding used by wowhead.com/dressing-room.
+ * Official Wowhead Dressing Room Hash v15 Codec (`WH.calc.encode.template`).
  *
- * Equipment order in Wowhead hash:
- * 1: Head (1), 2: Shoulder (3), 3: Back (15), 4: Chest (5), 5: Shirt (4),
- * 6: Tabard (19), 7: Wrist (9), 8: Hands (10), 9: Waist (6),
- * 10: Legs (7), 11: Feet (8), 12: MainHand (16), 13: OffHand (17)
+ * Verified byte-for-byte against live Wowhead v15 URLs:
+ * - Version 15 ('f'), alphabet base-58 (`largest_value = 58`)
+ * - Delimiter: '8', Zero-run marker: '9', Delimiter-run ('08') marker: '7'
+ * - Exact 277-segment template including 50 customization option/choice pairs,
+ *   14 equipment slots (with enchant fields on slots 12 & 13), and trailing zero trim.
  */
-const WOWHEAD_ENCODING =
+const ALPHABET =
   '0zMcmVokRsaqbdrfwihuGINALpTjnyxtgevElBCDFHJKOPQSUWXYZ123456789';
-const WOWHEAD_DELIMITER = '8';
-const WOWHEAD_MAX_INDEX = 58;
-const WOWHEAD_CUSTOMIZATION = '0zJ89b';
+const LARGEST_VALUE = 58;
+const ZERO_CHAR = ALPHABET[0]; // '0'
+const ZERO_RUN = '9';
+const DELIMITER = '8';
+const DELIMITER_RUN = '7';
+const VERSION = 15; // 'f'
+const DEFAULT_LEVEL = 80;
 
-const EQUIPMENT_ORDER_SLOTS: (EquipSlot | null)[] = [
-  'head',
-  'shoulder',
-  'back',
-  'chest',
-  null, // Shirt (slot 4)
-  null, // Tabard (slot 19)
-  'wrist',
-  'hands',
-  'waist',
-  'legs',
-  'feet',
-  'mainHand',
-  'offHand',
-];
+const KEY_FIELDS = new Set([
+  'version',
+  'gender',
+  'class',
+  'specialization',
+  'npc_options',
+  'pepe',
+  'artifact_main',
+  'artifact_off',
+  'separate_shoulders',
+]);
 
-function encodeValue(index: number): string {
-  if (index < 0 || index >= WOWHEAD_ENCODING.length) return '0';
-  return WOWHEAD_ENCODING[index];
-}
-
-export function encodeWowheadNumber(num: number): string {
-  const n = Math.max(0, Math.floor(num));
-  if (n < WOWHEAD_MAX_INDEX) {
-    return encodeValue(n);
+// Expand the canonical 277-segment Wowhead v15 template once
+const TEMPLATE_SEGMENTS: string[] = (() => {
+  const segs: string[] = [
+    'version',
+    'race',
+    '|',
+    'gender',
+    'class',
+    'specialization',
+    'level',
+    '|',
+    'npc_options',
+    'pepe',
+    'mount',
+    '|',
+  ];
+  // 50 customization option/choice pairs (0 = default racial look on Wowhead)
+  for (let i = 0; i < 50; i++) {
+    segs.push(`opt.${i}`, '|', `ch.${i}`, '|');
   }
+  // 11 armor slots (1..11)
+  for (let slot = 1; slot <= 11; slot++) {
+    segs.push(`item.${slot}`, '|', `bonus.${slot}`, '|');
+  }
+  // Main Hand (slot 12) & Off Hand (slot 13) each include an enchant segment
+  segs.push('item.12', '|', 'bonus.12', '|', 'enchant.12', '|');
+  segs.push('item.13', '|', 'bonus.13', '|', 'enchant.13', '|');
+  // Ranged (slot 14)
+  segs.push('item.14', '|', 'bonus.14', '|');
+  // Artifact appearances & separate shoulders toggle
+  segs.push('artifact_main', '|', 'artifact_off', '|', 'separate_shoulders');
+  return segs;
+})();
+
+// Map our EquipSlot to Wowhead Dressing Room room slot index (1..14)
+const SLOT_TO_WOWHEAD_ROOM: Record<EquipSlot, number> = {
+  head: 1,
+  shoulder: 2,
+  back: 3,
+  chest: 4,
+  // 5 = shirt, 6 = tabard
+  wrist: 7,
+  hands: 8,
+  waist: 9,
+  legs: 10,
+  feet: 11,
+  mainHand: 12,
+  offHand: 13,
+};
+
+function encodeLong(value: number): string {
+  let v = Math.max(0, Math.floor(value));
   const digits: number[] = [];
-  let rem = n;
-  while (rem >= WOWHEAD_MAX_INDEX) {
-    digits.push(rem % WOWHEAD_MAX_INDEX);
-    rem = Math.floor(rem / WOWHEAD_MAX_INDEX);
+  while (v > LARGEST_VALUE) {
+    digits.push(v % LARGEST_VALUE);
+    v = Math.floor(v / LARGEST_VALUE);
   }
-  digits.push(rem);
+  digits.push(v);
   return digits
     .reverse()
-    .map((d) => encodeValue(d))
+    .map((d) => ALPHABET[d])
     .join('');
+}
+
+function encodeRunCount(marker: string, count: number): string {
+  if (count <= LARGEST_VALUE) {
+    return marker + ALPHABET[count];
+  }
+  return marker + marker + ALPHABET[count - LARGEST_VALUE];
+}
+
+function isKeyField(segment: string): boolean {
+  const base = segment.split('.')[0];
+  return KEY_FIELDS.has(base);
+}
+
+/**
+ * Raw v15 template encoder — directly testable against real Wowhead URLs.
+ */
+export function encodeWowheadV15Hash(values: Record<string, number>): string {
+  const parts: string[] = [];
+
+  for (const seg of TEMPLATE_SEGMENTS) {
+    if (seg === '|') {
+      parts.push(DELIMITER);
+      continue;
+    }
+    const raw = values[seg] ?? 0;
+    const val = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+
+    if (isKeyField(seg)) {
+      parts.push(ALPHABET[Math.min(val, LARGEST_VALUE)]);
+    } else {
+      parts.push(encodeLong(val));
+    }
+  }
+
+  let plain = parts.join('');
+  // Trim trailing zeros (typically separate_shoulders = 0)
+  plain = plain.replace(/0+$/, '');
+
+  // Pass 1: Compress 2+ consecutive '0' with zero_run ('9')
+  const zeroCompressed = plain.replace(/0{2,}/g, (match) =>
+    encodeRunCount(ZERO_RUN, match.length)
+  );
+
+  // Pass 2: Compress 2+ consecutive '08' with delimiter_run ('7')
+  const pairRegex = new RegExp(`(?:${ZERO_CHAR}${DELIMITER}){2,}`, 'g');
+  return zeroCompressed.replace(pairRegex, (match) =>
+    encodeRunCount(DELIMITER_RUN, match.length / 2)
+  );
 }
 
 export interface DressingRoomBuildOptions {
   raceId: number;
-  gender: 0 | 1; // 0 = Male, 1 = Female
+  gender: 0 | 1; // 0 = Male (Body 1), 1 = Female (Body 2)
   classId: number;
+  level?: number;
   slots: Partial<Record<EquipSlot, SlotAssignment>>;
   hideHead?: boolean;
   hideBack?: boolean;
 }
 
 /**
- * Generates an exact clickable Wowhead 3D Dressing Room URL encoding Race, Gender, Class,
- * and every equipped item ID + bonus ID recolor.
+ * Generates an exact clickable Wowhead v15 3D Dressing Room URL encoding Race,
+ * Gender, Class, Level, and every equipped Item ID + Bonus ID recolor.
  */
 export function buildWowheadDressingRoomUrl(options: DressingRoomBuildOptions): string {
-  const { raceId, gender, classId, slots, hideHead, hideBack } = options;
+  const { raceId, gender, classId, slots, hideHead, hideBack, level } = options;
 
-  // Races >= 58 (e.g. Earthen 84) gracefully encode with encodeWowheadNumber or map to Dwarf fallback for v9 single-char header
-  const safeRaceChar = raceId < WOWHEAD_MAX_INDEX ? encodeValue(raceId) : encodeValue(3);
-  const genderChar = encodeValue(gender);
-  const classChar = encodeValue(classId);
+  const values: Record<string, number> = {
+    version: VERSION,
+    race: raceId,
+    gender,
+    class: classId,
+    specialization: 0,
+    level: level ?? DEFAULT_LEVEL,
+  };
 
-  let hash = `s${safeRaceChar}${genderChar}${classChar}${WOWHEAD_CUSTOMIZATION}${WOWHEAD_DELIMITER}`;
-
-  for (let i = 0; i < EQUIPMENT_ORDER_SLOTS.length; i++) {
-    const slotKey = EQUIPMENT_ORDER_SLOTS[i];
-    if (
-      !slotKey ||
-      (slotKey === 'head' && hideHead) ||
-      (slotKey === 'back' && hideBack)
-    ) {
-      hash += '7M';
+  for (const [slotKey, roomSlot] of Object.entries(SLOT_TO_WOWHEAD_ROOM) as [
+    EquipSlot,
+    number,
+  ][]) {
+    if ((slotKey === 'head' && hideHead) || (slotKey === 'back' && hideBack)) {
       continue;
     }
-
     const assignment = slots[slotKey];
-    if (!assignment || !assignment.item || assignment.item.id <= 0) {
-      hash += '7M';
-      continue;
+    if (!assignment?.item || assignment.item.id <= 0) continue;
+
+    // Ranged weapons (bow/gun/crossbow) on Hunters use room slot 12 on modern retail
+    // (Wowhead Retail merges bows into Main Hand slot 12)
+    values[`item.${roomSlot}`] = assignment.item.id;
+    if (assignment.item.bonusId && assignment.item.bonusId > 0) {
+      values[`bonus.${roomSlot}`] = assignment.item.bonusId;
     }
-
-    let itemSegment = encodeWowheadNumber(assignment.item.id);
-    if (itemSegment.length < 3) {
-      itemSegment = `7${i + 1}${itemSegment}`;
-    }
-
-    const bonusId = assignment.item.bonusId ?? 0;
-    const bonusSegment = bonusId > 0 ? encodeWowheadNumber(bonusId) : '0';
-
-    hash += `${itemSegment}${WOWHEAD_DELIMITER}${bonusSegment}${WOWHEAD_DELIMITER}`;
   }
 
+  const hash = encodeWowheadV15Hash(values);
   return `https://www.wowhead.com/dressing-room#${hash}`;
 }
 
@@ -121,7 +205,7 @@ export function formatWowheadParams(raceId: number, gender: 0 | 1, classId: numb
 }
 
 /**
- * Builds a copyable WoW in-game Dressing Room inspection command / item list macro.
+ * Builds a copyable WoW in-game Dressing Room inspection macro using DressUpItemLink.
  */
 export function buildIngameOutfitMacro(
   slots: Partial<Record<EquipSlot, SlotAssignment>>,
@@ -147,13 +231,12 @@ export function buildIngameOutfitMacro(
     if ((s === 'head' && hideHead) || (s === 'back' && hideBack)) continue;
     const item = slots[s]?.item;
     if (item && item.id > 0) {
-      itemEntries.push(`item:${item.id}${item.bonusId ? `::::::::::::1:${item.bonusId}` : ''}`);
+      itemEntries.push(
+        `item:${item.id}${item.bonusId ? `::::::::::::1:${item.bonusId}` : ''}`
+      );
     }
   }
 
-  // Standard in-game chat script using DressUpItemLink for instant client-side preview
-  const links = itemEntries
-    .map((e) => `DressUpItemLink("${e}")`)
-    .join(';');
+  const links = itemEntries.map((e) => `DressUpItemLink("${e}")`).join(';');
   return `/run DressUpFrame_Show(DressUpFrame);${links}`;
 }

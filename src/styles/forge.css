@@ -1949,3 +1949,176 @@ body::after {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   In-Game 3D ZamModelViewer Stage, Real WoW Icons & Comprehension Brief
+   ========================================================================== */
+
+.sandbox-viewport--ingame {
+  position: relative;
+  width: 100%;
+  height: 520px;
+  background: radial-gradient(circle at 50% 42%, #1d2534 0%, #0d1118 76%);
+  overflow: hidden;
+  border-top: 1px solid var(--line-subtle);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.ingame-model-mount {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.ingame-model-mount canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  outline: none;
+  cursor: grab;
+}
+
+.ingame-model-mount canvas:active {
+  cursor: grabbing;
+}
+
+.ingame-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(11, 14, 19, 0.82);
+  color: var(--ink-secondary);
+  font-size: 0.84rem;
+  text-align: center;
+  padding: 24px;
+}
+
+.ingame-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(17, 22, 30, 0.94) 0%, rgba(11, 14, 19, 0.98) 100%);
+  color: var(--ink-secondary);
+}
+
+.ingame-fallback h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--ink-primary);
+}
+
+.ingame-fallback p {
+  margin: 0;
+  max-width: 440px;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.ingame-fallback code {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--brass-bright);
+}
+
+.ingame-fallback__avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2px solid var(--brass-mid);
+  object-fit: cover;
+}
+
+.segmented-row--wrap {
+  flex-wrap: wrap;
+}
+
+.item-icon-tile {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-brass);
+  background: var(--bg-recessed);
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+
+.item-icon-tile__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.brief-banner {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(214, 164, 78, 0.07);
+  border: 1px solid rgba(214, 164, 78, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.brief-banner__head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--brass-bright);
+}
+
+.brief-banner__copy {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ink-primary);
+  line-height: 1.45;
+}
+
+.brief-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.brief-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--bg-recessed);
+  border: 1px solid var(--line-brass);
+  color: var(--ink-primary);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.modal-note--active {
+  background: rgba(56, 201, 135, 0.12);
+  border-color: rgba(56, 201, 135, 0.35);
+}
+
+@media (max-width: 1120px) {
+  .sandbox-viewport--ingame {
+    height: 440px;
+  }
+}

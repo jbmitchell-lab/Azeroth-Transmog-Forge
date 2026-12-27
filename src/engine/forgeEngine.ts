@@ -1,5 +1,10 @@
+import {
+  getCatalogSize,
+  getFullCatalog,
+  getItemById,
+  isCuratedItem,
+} from '../data/itemCatalog';
 import { ICONIC_TIER_SETS } from '../data/iconicTierSets';
-import { getItemById, ITEM_CATALOG } from '../data/itemCatalog';
 import { SLOT_ORDER, THEME_PALETTES } from '../data/wowMetadata';
 import type {
   EquipSlot,
@@ -7,6 +12,7 @@ import type {
   ForgeResult,
   IconicTierDefinition,
   ParsedPrompt,
+  PromptConstraints,
   SlotAssignment,
   TransmogApproach,
   TransmogItem,
@@ -23,7 +29,6 @@ const VISIBLE_SLOTS: EquipSlot[] = SLOT_ORDER.map((s) => s.slot);
  * Checks whether a character of the parsed race/class can legally transmog an item.
  */
 export function isItemCompatible(item: TransmogItem, parsed: ParsedPrompt): boolean {
-  // Check armor type compatibility (Cosmetic fits all classes, weapons/back/cosmetic too)
   const isWeaponOrBack =
     item.slot === 'mainHand' || item.slot === 'offHand' || item.slot === 'back';
   if (
@@ -53,8 +58,58 @@ export function isItemCompatible(item: TransmogItem, parsed: ParsedPrompt): bool
   return true;
 }
 
+function isItemRobeOrKilt(item: TransmogItem): boolean {
+  if (item.visual.isRobe) return true;
+  if (item.inventoryType === 20) return true;
+  if (item.tags.includes('robe-kilt') || item.tags.includes('kilt')) return true;
+  return /\b(robe|robes|kilt|sarong|vestment|vestments|skirt|gown)\b/i.test(item.name);
+}
+
+function matchesWeaponSubtype(item: TransmogItem, targets: string[]): boolean {
+  if (!targets.length) return false;
+  const sub = (item.weaponSubtype || '').toLowerCase();
+  const hay = `${sub} ${item.name} ${item.tags.join(' ')}`.toLowerCase();
+  return targets.some((t) => {
+    const clean = t.toLowerCase();
+    if (sub && (sub === clean || sub.endsWith(`-${clean}`) || clean.endsWith(`-${sub}`))) {
+      return true;
+    }
+    if (clean === '1h-axe' || clean === '2h-axe') return sub === clean || /\baxe\b/.test(hay);
+    if (clean === '1h-mace' || clean === '2h-mace')
+      return sub === clean || /\b(mace|hammer|maul)\b/.test(hay);
+    if (clean === '1h-sword' || clean === '2h-sword')
+      return sub === clean || /\b(sword|blade|greatsword|claymore)\b/.test(hay);
+    if (clean === 'fist') return sub === 'fist' || item.visual.weaponStyle === 'fist-claw';
+    if (clean === 'staff') return sub === 'staff' || item.visual.weaponStyle === 'storm-staff';
+    if (clean === 'shield')
+      return (
+        sub === 'shield' ||
+        item.inventoryType === 14 ||
+        item.visual.offHandStyle === 'tower-shield' ||
+        item.visual.offHandStyle === 'storm-ward'
+      );
+    return hay.includes(clean);
+  });
+}
+
+function isTwoHandedWeapon(item: TransmogItem): boolean {
+  if (item.inventoryType === 17 || item.inventoryType === 15 || item.inventoryType === 26) {
+    return true;
+  }
+  if (
+    item.weaponSubtype &&
+    ['2h-axe', '2h-mace', '2h-sword', 'staff', 'polearm', 'bow', 'gun', 'crossbow'].includes(
+      item.weaponSubtype
+    )
+  ) {
+    return true;
+  }
+  return item.tags.includes('2h');
+}
+
 /**
  * Multi-factor scoring function balancing Theme Synergy, Model Fidelity / Pixel Density,
+ * Natural-Language Prompt Constraints (no kilt, weapon subtypes, colors, lore, glow),
  * Racial/Class Identity, and Active Obtainability.
  */
 function scoreItem(
@@ -68,8 +123,9 @@ function scoreItem(
   }
 ): number {
   let score = 0;
+  const c = parsed.constraints;
 
-  // 1. Theme Alignment (heavy weight)
+  // 1. Theme Alignment
   if (item.themes[0] === parsed.primaryTheme) {
     score += 48;
   } else if (item.themes.includes(parsed.primaryTheme)) {
@@ -82,7 +138,12 @@ function scoreItem(
   // 2. Model Fidelity & Pixel Density (Legion 88+ through Midnight 100 strongly favored)
   score += item.fidelityScore * 0.55;
   if (item.isLowPolyWarning || item.fidelityScore < 65) {
-    score -= 42; // Strongly demote outdated low-res textures unless irreplaceable
+    score -= 42;
+  }
+
+  // Slight preference for hand-curated flagship items when constraints are neutral
+  if (isCuratedItem(item.id)) {
+    score += 12;
   }
 
   // 3. Racial Heritage & Signature Class Identity Bonus
@@ -93,19 +154,55 @@ function scoreItem(
     score += 8;
   }
   if (item.visual.hasAnimatedFx) {
-    score += 6;
+    score += c.preferMinimalGlow ? -16 : 6;
   }
 
   // 4. Availability Weighting
   if (item.source.category === 'obtainable') {
     score += 10;
   } else if (item.source.category === 'seasonal') {
-    score += 6;
+    score += c.obtainableOnly ? -12 : 6;
   } else if (item.source.category === 'legacy') {
-    score += options?.allowLegacy ? 4 : -26;
+    if (c.obtainableOnly) {
+      score -= 140;
+    } else {
+      score += options?.allowLegacy ? 4 : -26;
+    }
   }
 
-  // 5. Expansion Diversity & Source Blending Controls
+  // 5. Explicit Silhouette & Weapon Constraints (High Priority!)
+  const robeFlag = isItemRobeOrKilt(item);
+  if (c.avoidRobeOrKilt && robeFlag) {
+    score -= 120;
+  } else if (c.preferRobeOrKilt && robeFlag && (item.slot === 'chest' || item.slot === 'legs')) {
+    score += 36;
+  }
+
+  if (item.slot === 'mainHand' || item.slot === 'offHand') {
+    if (c.preferredWeaponSubtypes.length > 0) {
+      if (matchesWeaponSubtype(item, c.preferredWeaponSubtypes)) {
+        score += 85;
+      } else if (item.slot === 'mainHand') {
+        score -= 40;
+      }
+    }
+    if (c.avoidWeaponSubtypes.length > 0 && matchesWeaponSubtype(item, c.avoidWeaponSubtypes)) {
+      score -= 95;
+    }
+  }
+
+  // 6. Color & Lore Keyword Resonance
+  if (c.colorKeywords.length > 0 || c.loreKeywords.length > 0) {
+    const searchable = `${item.name} ${item.setName ?? ''} ${item.source.sourceLabel} ${item.tags.join(' ')}`.toLowerCase();
+    for (const kw of c.colorKeywords) {
+      if (searchable.includes(kw)) score += 12;
+    }
+    for (const kw of c.loreKeywords) {
+      if (searchable.includes(kw)) score += 16;
+    }
+  }
+
+  // 7. Expansion Diversity & Source Blending Controls
   if (options?.penalizeExpansions?.has(item.expansion)) {
     score -= 18;
   }
@@ -115,54 +212,75 @@ function scoreItem(
   if (item.setId && options?.penalizeSetIds) {
     const usedCount = options.penalizeSetIds.get(item.setId) ?? 0;
     if (usedCount >= 2) {
-      score -= 45; // Enforce strict anti-full-set blending for Approach 1
+      score -= 45;
     } else if (usedCount === 1) {
       score -= 14;
     }
   }
 
-  // 6. Spec & Live Armory Equipped Weapon Mode Alignment
+  // 8. Spec & Live Armory Equipped Weapon Mode Alignment (when user didn't override weapon subtype)
   const specObj = parsed.wowClass.specs.find((s) => s.name === parsed.specName);
   const mode =
     parsed.resolvedCharacter?.equippedWeaponMode ??
     specObj?.weaponMode ??
     parsed.wowClass.defaultWeaponMode;
-  if (item.slot === 'mainHand') {
-    if (mode === 'ranged' && item.visual.weaponStyle === 'bow') score += 30;
-    if (
-      mode === 'mh-oh' &&
-      (item.visual.weaponStyle === 'fist-claw' || item.visual.weaponStyle === 'warhammer')
-    ) {
-      score += 18;
+
+  if (item.slot === 'mainHand' && c.preferredWeaponSubtypes.length === 0) {
+    if (mode === 'ranged' && (item.weaponSubtype === 'bow' || item.weaponSubtype === 'gun' || item.weaponSubtype === 'crossbow')) {
+      score += 32;
     }
-    if (
-      mode === '2h' &&
-      (item.visual.weaponStyle === 'storm-staff' || item.visual.weaponStyle === 'warhammer')
-    ) {
-      score += 22;
+    if (mode === 'mh-oh' && !isTwoHandedWeapon(item)) {
+      score += 20;
     }
+    if (mode === '2h' && isTwoHandedWeapon(item)) {
+      score += 24;
+    }
+  } else if (item.slot === 'mainHand' && mode === 'mh-oh' && !isTwoHandedWeapon(item)) {
+    // Still slightly prefer 1H matching weapons for mh-oh specs (e.g. 1H axe + shield for Elemental Shaman)
+    score += 14;
   }
 
   return score;
 }
 
 function getSlotCandidates(slot: EquipSlot, parsed: ParsedPrompt): TransmogItem[] {
+  const catalog = getFullCatalog();
+  const c = parsed.constraints;
+
   // Ranged classes (Hunter) or Armory characters actively wielding a 2H weapon skip offHand
+  // unless the user explicitly asked for a shield
+  const wantsShield = c.preferredWeaponSubtypes.includes('shield');
+  const wants2hOnly =
+    c.preferredWeaponSubtypes.length > 0 &&
+    c.preferredWeaponSubtypes.every((w) =>
+      ['2h-axe', '2h-mace', '2h-sword', 'staff', 'polearm', 'bow', 'gun', 'crossbow'].includes(w)
+    );
+
   if (
     slot === 'offHand' &&
-    (parsed.wowClass.id === 3 || parsed.resolvedCharacter?.equippedWeaponMode === '2h')
+    !wantsShield &&
+    (parsed.wowClass.id === 3 ||
+      parsed.resolvedCharacter?.equippedWeaponMode === '2h' ||
+      wants2hOnly)
   ) {
     return [];
   }
 
-  const strict = ITEM_CATALOG.filter(
-    (item) => item.slot === slot && isItemCompatible(item, parsed)
-  );
+  let strict = catalog.filter((item) => item.slot === slot && isItemCompatible(item, parsed));
+
+  if (c.obtainableOnly) {
+    const nonLegacy = strict.filter((i) => i.source.category !== 'legacy');
+    if (nonLegacy.length > 0) strict = nonLegacy;
+  }
+  if (c.avoidRobeOrKilt && (slot === 'chest' || slot === 'legs')) {
+    const noRobes = strict.filter((i) => !isItemRobeOrKilt(i));
+    if (noRobes.length > 0) strict = noRobes;
+  }
+
   if (strict.length > 0) return strict;
 
-  // For armor slots, gracefully fall back to class-agnostic armor/cosmetic of same slot
   if (slot === 'offHand') return [];
-  return ITEM_CATALOG.filter(
+  return catalog.filter(
     (item) =>
       item.slot === slot &&
       (item.armorType === 'Cosmetic' || item.armorType === parsed.wowClass.armorType) &&
@@ -178,17 +296,29 @@ function buildAlternativesList(
 ): TransmogItem[] {
   const candidates = getSlotCandidates(slot, parsed)
     .filter((c) => c.id !== chosen.id)
-    .sort((a, b) => scoreItem(b, parsed, { allowLegacy: true }) - scoreItem(a, parsed, { allowLegacy: true }));
+    .sort(
+      (a, b) =>
+        scoreItem(b, parsed, { allowLegacy: !parsed.constraints.obtainableOnly }) -
+        scoreItem(a, parsed, { allowLegacy: !parsed.constraints.obtainableOnly })
+    );
 
-  // Ensure modern alternative is at the top if chosen item is legacy or low-poly
+  // Deduplicate by name so alternatives show distinct models
+  const unique: TransmogItem[] = [];
+  const seenNames = new Set<string>([chosen.name]);
   if (chosen.modernAlternativeId) {
     const modern = getItemById(chosen.modernAlternativeId);
     if (modern && modern.id !== chosen.id) {
-      const rest = candidates.filter((c) => c.id !== modern.id);
-      return [modern, ...rest].slice(0, 5);
+      unique.push(modern);
+      seenNames.add(modern.name);
     }
   }
-  return candidates.slice(0, 5);
+  for (const cand of candidates) {
+    if (seenNames.has(cand.name)) continue;
+    seenNames.add(cand.name);
+    unique.push(cand);
+    if (unique.length >= 6) break;
+  }
+  return unique;
 }
 
 export function computeApproachMetricsAndUrls(
@@ -267,14 +397,14 @@ export function computeApproachMetricsAndUrls(
 /**
  * APPROACH 1: Mixed-Source Custom (Original)
  * Synthesizes an original ensemble strictly blended across 4+ distinct expansions,
- * raids, PvP vendors, and racial heritage sources with high-poly prioritization.
+ * honoring every natural-language silhouette, weapon, and availability directive.
  */
 function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
   const slots = {} as Record<EquipSlot, SlotAssignment>;
   const usedExpansions = new Set<ExpansionId>();
   const usedSetCounts = new Map<string, number>();
+  const c = parsed.constraints;
 
-  // Assign silhouette-defining slots first so shoulders/head/chest anchor expansion diversity
   const buildOrder: EquipSlot[] = [
     'shoulder',
     'chest',
@@ -289,11 +419,15 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
     'wrist',
   ];
 
-  // Signature Dark Iron Lightning Shaman curated cross-expansion synergy (5+ expansions!)
+  // Signature Dark Iron Lightning Shaman curated cross-expansion synergy (respecting user overrides!)
   const isSignatureDarkIronLightningShaman =
     parsed.race.id === 34 &&
     parsed.wowClass.id === 7 &&
-    parsed.primaryTheme === 'lightning';
+    parsed.primaryTheme === 'lightning' &&
+    !c.preferMinimalGlow;
+
+  const hasCustomWeaponRequest =
+    c.preferredWeaponSubtypes.length > 0 || c.avoidWeaponSubtypes.length > 0;
 
   const signatureOverrides: Partial<Record<EquipSlot, { id: number; rationale: string }>> =
     isSignatureDarkIronLightningShaman
@@ -309,55 +443,68 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
               'Khaz Algar dwarven storm-visor frames a Dark Iron Dwarf beard cleanly without clipping.',
           },
           chest: {
-            id: parsed.includeLegacyIfEarned ? 148335 : 229265, // Legion Elite (if veteran) or TWW Gale Sovereign
-            rationale: parsed.includeLegacyIfEarned
-              ? 'Veteran Legion S5–7 Elite PvP chest (Legacy/Unobtainable—active modern swap ready below).'
-              : 'Liberation of Undermine Gale Sovereign mail bridges dark cobalt plating with gilded dwarven trim.',
+            id:
+              parsed.includeLegacyIfEarned && !c.obtainableOnly
+                ? 148335
+                : 229265,
+            rationale:
+              parsed.includeLegacyIfEarned && !c.obtainableOnly
+                ? 'Veteran Legion S5–7 Elite PvP chest (Legacy/Unobtainable—active modern swap ready below).'
+                : 'Liberation of Undermine Gale Sovereign mail bridges dark cobalt plating with gilded dwarven trim.',
           },
           back: {
-            id: 199450, // Dragonflight Primal Storms
+            id: 199450,
             rationale:
               'Dragonflight Primal Storms cloak adds wind-tattered storm gradients behind the broad dwarven shoulders.',
           },
           waist: {
-            id: 161012, // BfA Dark Iron Heritage Belt
+            id: 161012,
             rationale:
               'Battle for Azeroth Dark Iron Heritage anvil buckle grounds the silhouette in authentic Blackrock craftsmanship.',
           },
           hands: {
-            id: 200398, // Dragonflight Vault of the Incarnates
+            id: 200398,
             rationale:
               'Dragonflight Primalist gauntlets reinforce the stormy steel-and-cobalt forearm profile.',
           },
-          legs: {
-            id: 135659, // Legion PvP Vindictive Gladiator Kilt
-            rationale:
-              'Legion PvP Vindictive Ringmail kilt delivers classic Elemental Shaman battlemage lines for 12 Marks of Honor.',
-          },
+          // Only apply the kilt override when user did NOT request "no kilt / pants only"
+          ...(!c.avoidRobeOrKilt
+            ? {
+                legs: {
+                  id: 135659,
+                  rationale:
+                    'Legion PvP Vindictive Ringmail kilt delivers classic Elemental Shaman battlemage lines for 12 Marks of Honor.',
+                },
+              }
+            : {}),
           feet: {
-            id: 195517, // Dragonflight Kurog's Thunderhooves
+            id: 195517,
             rationale:
               'Vault of the Incarnates Thunderhooves lock in heavy metallic boot geometry at Dragonflight texture resolution.',
           },
           wrist: {
-            id: 161015, // BfA Dark Iron Bracers
+            id: 161015,
             rationale: 'Racial Dark Iron bracers tie forearm seams seamlessly into gauntlets.',
           },
-          mainHand: {
-            id: 128935, // Legion Artifact: The Fist of Ra-den
-            rationale:
-              'Aman\'Thul\'s Titan-forged storm claw remains the single highest-impact Elemental lightning weapon silhouette.',
-          },
-          offHand: {
-            id: 128936, // Legion Artifact: The Highkeeper's Ward
-            rationale:
-              'Floating Titan storm ward complements stocky dwarven shields without obscuring the chest or belt.',
-          },
+          // Only apply fist/ward overrides when user did NOT request a different weapon subtype (e.g., axes, mace, staff)
+          ...(!hasCustomWeaponRequest
+            ? {
+                mainHand: {
+                  id: 128935,
+                  rationale:
+                    "Aman'Thul's Titan-forged storm claw remains the single highest-impact Elemental lightning weapon silhouette.",
+                },
+                offHand: {
+                  id: 128936,
+                  rationale:
+                    'Floating Titan storm ward complements stocky dwarven shields without obscuring the chest or belt.',
+                },
+              }
+            : {}),
         }
       : {};
 
   for (const slot of buildOrder) {
-    // Check for signature curated cross-expansion assignment
     const sig = signatureOverrides[slot];
     if (sig) {
       const item = getItemById(sig.id);
@@ -377,17 +524,21 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
     const candidates = getSlotCandidates(slot, parsed);
     if (candidates.length === 0) continue;
 
-    // Score with strong expansion-diversity pressure so Approach 1 spans 4+ sources
+    // If mainHand ended up being a 2H weapon, skip offHand cleanly
+    if (slot === 'offHand' && slots.mainHand && isTwoHandedWeapon(slots.mainHand.item)) {
+      continue;
+    }
+
     const ranked = [...candidates].sort((a, b) => {
       const scoreA = scoreItem(a, parsed, {
         penalizeExpansions: usedExpansions,
         penalizeSetIds: usedSetCounts,
-        allowLegacy: parsed.includeLegacyIfEarned,
+        allowLegacy: parsed.includeLegacyIfEarned && !c.obtainableOnly,
       });
       const scoreB = scoreItem(b, parsed, {
         penalizeExpansions: usedExpansions,
         penalizeSetIds: usedSetCounts,
-        allowLegacy: parsed.includeLegacyIfEarned,
+        allowLegacy: parsed.includeLegacyIfEarned && !c.obtainableOnly,
       });
       return scoreB - scoreA;
     });
@@ -399,9 +550,20 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
     }
 
     const themeLabel = THEME_PALETTES[parsed.primaryTheme].label;
-    const rationale = chosen.raceRestriction?.includes(parsed.race.id)
-      ? `Racial ${parsed.race.name} heritage accent grounding the mixed-era silhouette.`
-      : `Selected from ${chosen.source.sourceLabel} (${chosen.fidelityScore}/100 fidelity) to broaden expansion diversity while matching ${themeLabel.toLowerCase()} tones.`;
+    let rationale: string;
+    if (chosen.raceRestriction?.includes(parsed.race.id)) {
+      rationale = `Racial ${parsed.race.name} heritage accent grounding the mixed-era silhouette.`;
+    } else if (slot === 'legs' && c.avoidRobeOrKilt) {
+      rationale = `Honors your no-kilt directive with high-poly ${chosen.expansion.toUpperCase()} trousers (${chosen.fidelityScore}/100 fidelity) matching ${themeLabel.toLowerCase()} tones.`;
+    } else if (
+      (slot === 'mainHand' || slot === 'offHand') &&
+      c.preferredWeaponSubtypes.length > 0 &&
+      matchesWeaponSubtype(chosen, c.preferredWeaponSubtypes)
+    ) {
+      rationale = `Matched your requested ${chosen.weaponSubtype?.replace('1h-', '1H ').replace('2h-', '2H ') ?? 'weapon'} directive from ${chosen.source.sourceLabel} (${chosen.fidelityScore}/100 fidelity).`;
+    } else {
+      rationale = `Selected from ${chosen.source.sourceLabel} (${chosen.fidelityScore}/100 fidelity) to broaden expansion diversity while matching ${themeLabel.toLowerCase()} tones.`;
+    }
 
     slots[slot] = {
       slot,
@@ -413,7 +575,9 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
 
   const themeTitle = THEME_PALETTES[parsed.primaryTheme].label.split(' ')[0];
   const conceptName = isSignatureDarkIronLightningShaman
-    ? 'Blackrock Stormcaller — Multi-Era Synthesis'
+    ? c.avoidRobeOrKilt
+      ? 'Blackrock Stormcaller — Armored Vanguard'
+      : 'Blackrock Stormcaller — Multi-Era Synthesis'
     : `${parsed.race.name} ${themeTitle} Artificer`;
 
   const baseApproach: TransmogApproach = {
@@ -423,7 +587,7 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
     conceptName,
     summary: `An original, curated synthesis pulling high-polygon pieces across ${usedExpansions.size}+ expansions, raids, PvP ensembles, and racial heritage without leaning on a single tier set.`,
     designPhilosophy:
-      'Maximizes originality and pixel density by pairing distinct expansion eras—using contrasting textures (forged metal, storm energy, woven capes) while keeping color temperature locked.',
+      'Maximizes originality and pixel density by pairing distinct expansion eras—using contrasting textures (forged metal, storm energy, woven capes) while keeping color temperature and user constraints locked.',
     available: true,
     slots,
     metrics: {
@@ -441,25 +605,30 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
     ingameOutfitMacro: '',
   };
 
-  return computeApproachMetricsAndUrls(baseApproach, parsed);
+  return computeApproachMetricsAndUrls(
+    baseApproach,
+    parsed,
+    c.hideHeadRequested,
+    c.hideBackRequested
+  );
 }
 
 /**
  * APPROACH 2: Curated Masterpiece (Mixed / Partial Hybrid)
- * Locks a commanding 2–3 piece visual anchor from a top high-poly set (Shoulders + Chest/Legs/Helm),
- * then blends external pieces across other eras & racial heritage for an optimized hybrid.
+ * Locks a commanding 2–3 piece visual anchor from a top high-poly set,
+ * then blends external pieces across other eras & racial heritage.
  */
 function buildApproach2CuratedHybrid(parsed: ParsedPrompt): TransmogApproach {
   const slots = {} as Record<EquipSlot, SlotAssignment>;
+  const c = parsed.constraints;
+  const catalog = getFullCatalog();
 
-  // Find the strongest visual anchor set for this class + theme
   const shoulderCandidates = getSlotCandidates('shoulder', parsed)
     .filter((i) => Boolean(i.setId) && !i.isLowPolyWarning && i.source.category !== 'legacy')
     .sort((a, b) => scoreItem(b, parsed) - scoreItem(a, parsed));
 
-  // For Dark Iron Lightning Shaman, prioritize Mythic Regalia of the Skybreaker 3-piece anchor!
   const skybreakerAnchor =
-    parsed.wowClass.id === 7 && parsed.primaryTheme === 'lightning'
+    parsed.wowClass.id === 7 && parsed.primaryTheme === 'lightning' && !c.preferMinimalGlow
       ? getItemById(147180)
       : undefined;
 
@@ -467,8 +636,10 @@ function buildApproach2CuratedHybrid(parsed: ParsedPrompt): TransmogApproach {
   const anchorSetId = anchorShoulder?.setId;
   const anchorSetName = anchorShoulder?.setName ?? 'High-Fidelity Anchor Set';
 
-  // Pick 2-3 anchor slots from that set (Always Shoulder + Legs or Chest + Head/Hands)
-  const anchorSlots: EquipSlot[] = ['shoulder', 'legs', 'hands'];
+  // If user requested no-kilt, use hands + chest (non-robe) as companions instead of legs kilt!
+  const anchorSlots: EquipSlot[] = c.avoidRobeOrKilt
+    ? ['shoulder', 'hands', 'chest']
+    : ['shoulder', 'legs', 'hands'];
   const usedExternalExpansions = new Set<ExpansionId>();
 
   if (anchorShoulder) {
@@ -476,50 +647,62 @@ function buildApproach2CuratedHybrid(parsed: ParsedPrompt): TransmogApproach {
       slot: 'shoulder',
       item: anchorShoulder,
       isAnchorPiece: true,
-      rationale: `Primary 3-piece silhouette anchor (${anchorSetName})—establishes unmistakable class presence and animated elemental FX.`,
+      rationale: `Primary 3-piece silhouette anchor (${anchorSetName})—establishes unmistakable class presence and sculpted detail.`,
       alternatives: buildAlternativesList('shoulder', anchorShoulder, parsed),
     };
   }
 
   for (const anchorSlot of anchorSlots.slice(1)) {
-    const match = ITEM_CATALOG.find(
-      (i) => i.setId === anchorSetId && i.slot === anchorSlot && isItemCompatible(i, parsed)
+    const match = catalog.find(
+      (i) =>
+        i.setId === anchorSetId &&
+        i.slot === anchorSlot &&
+        isItemCompatible(i, parsed) &&
+        !(c.avoidRobeOrKilt && isItemRobeOrKilt(i))
     );
     if (match) {
       slots[anchorSlot] = {
         slot: anchorSlot,
         item: match,
         isAnchorPiece: true,
-        rationale: `Anchor set companion (${anchorSetName}) locking consistent metallic shading across the torso/lower silhouette.`,
+        rationale: `Anchor set companion (${anchorSetName}) locking consistent metallic shading across the silhouette.`,
         alternatives: buildAlternativesList(anchorSlot, match, parsed),
       };
     }
   }
 
-  // Fill all remaining slots strictly from EXTERNAL sets/sources!
+  const hasCustomWeaponRequest =
+    c.preferredWeaponSubtypes.length > 0 || c.avoidWeaponSubtypes.length > 0;
+
   for (const slot of VISIBLE_SLOTS) {
     if (slots[slot]) continue;
+
+    if (slot === 'offHand' && slots.mainHand && isTwoHandedWeapon(slots.mainHand.item)) {
+      continue;
+    }
 
     const candidates = getSlotCandidates(slot, parsed);
     if (candidates.length === 0) continue;
 
-    // Prefer items NOT in anchorSetId
-    const externalOnly = candidates.filter((c) => c.setId !== anchorSetId);
+    const externalOnly = candidates.filter((cand) => cand.setId !== anchorSetId);
     const pool = externalOnly.length > 0 ? externalOnly : candidates;
 
-    // Special Dark Iron hybrid synergy: use Dark Iron Heritage Belt/Chest/Helm where awesome
     let chosen: TransmogItem | undefined;
     if (parsed.race.id === 34 && slot === 'waist') {
       chosen = pool.find((i) => i.id === 161012);
-    } else if (parsed.race.id === 34 && parsed.wowClass.id === 7 && parsed.primaryTheme === 'lightning') {
+    } else if (
+      parsed.race.id === 34 &&
+      parsed.wowClass.id === 7 &&
+      parsed.primaryTheme === 'lightning' &&
+      !c.preferMinimalGlow
+    ) {
       const hybridPicks: Partial<Record<EquipSlot, number>> = {
-        head: 229262, // Gale Sovereign Charged Hood (TWW)
-        chest: 161010, // Dark Iron Mantle (BfA Heritage)
-        back: 220697, // Deep Stormrider's Cape (TWW)
-        feet: 195517, // Kurog's Thunderhooves (Dragonflight)
-        wrist: 220703, // Deep Stormrider's Wristguards
-        mainHand: 200180, // Crystallized Lightning Staff (Primal Storms)
-        offHand: 128936, // The Highkeeper's Ward
+        head: 229262,
+        chest: 161010,
+        back: 220697,
+        feet: 195517,
+        wrist: 220703,
+        ...(!hasCustomWeaponRequest ? { mainHand: 200180 } : {}),
       };
       const pickId = hybridPicks[slot];
       if (pickId) chosen = pool.find((i) => i.id === pickId);
@@ -578,27 +761,29 @@ function buildApproach2CuratedHybrid(parsed: ParsedPrompt): TransmogApproach {
     ingameOutfitMacro: '',
   };
 
-  return computeApproachMetricsAndUrls(baseApproach, parsed);
+  return computeApproachMetricsAndUrls(
+    baseApproach,
+    parsed,
+    c.hideHeadRequested,
+    c.hideBackRequested
+  );
 }
 
 /**
  * APPROACH 3: Iconic Full-Tier / Ensemble (The Complete Concept)
  * Included IF AND ONLY IF an undeniable, world-class thematic tier set matches
- * the user's exact class and theme. Otherwise cleanly marked unavailable with curator rationale.
+ * the user's exact class and theme.
  */
 function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
-  // Strictly require classId match AND primaryTheme match!
+  const c = parsed.constraints;
   const matchingTiers = ICONIC_TIER_SETS.filter(
-    (tier) =>
-      tier.classId === parsed.wowClass.id && tier.themes.includes(parsed.primaryTheme)
+    (tier) => tier.classId === parsed.wowClass.id && tier.themes.includes(parsed.primaryTheme)
   );
 
-  // Prefer tier where primaryTheme is index 0, or highest fidelity
-  let bestTier: IconicTierDefinition | undefined = matchingTiers.sort((a, b) => {
+  const bestTier: IconicTierDefinition | undefined = matchingTiers.sort((a, b) => {
     const aExact = a.themes[0] === parsed.primaryTheme ? 1 : 0;
     const bExact = b.themes[0] === parsed.primaryTheme ? 1 : 0;
     if (bExact !== aExact) return bExact - aExact;
-    // If prompt explicitly mentions PvP / Gladiator, prioritize Vindictive Gladiator's Ringmail
     if (
       parsed.styleDescriptors.includes('pvp') ||
       parsed.styleDescriptors.includes('gladiator')
@@ -644,14 +829,29 @@ function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
 
   const slots = {} as Record<EquipSlot, SlotAssignment>;
   for (const slot of VISIBLE_SLOTS) {
+    if (slot === 'offHand' && slots.mainHand && isTwoHandedWeapon(slots.mainHand.item)) {
+      continue;
+    }
     if (
       slot === 'offHand' &&
       (parsed.wowClass.id === 3 || parsed.resolvedCharacter?.equippedWeaponMode === '2h')
     ) {
       continue;
     }
+
     const explicitId = bestTier.itemIds[slot];
     let item = explicitId ? getItemById(explicitId) : undefined;
+
+    // Respect explicit weapon subtype requests even on Approach 3
+    if (
+      item &&
+      (slot === 'mainHand' || slot === 'offHand') &&
+      c.preferredWeaponSubtypes.length > 0 &&
+      !matchesWeaponSubtype(item, c.preferredWeaponSubtypes)
+    ) {
+      item = undefined;
+    }
+
     if (!item) {
       const fallbackPool = getSlotCandidates(slot, parsed).sort(
         (a, b) => scoreItem(b, parsed) - scoreItem(a, parsed)
@@ -698,7 +898,162 @@ function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
     ingameOutfitMacro: '',
   };
 
-  return computeApproachMetricsAndUrls(baseApproach, parsed);
+  return computeApproachMetricsAndUrls(
+    baseApproach,
+    parsed,
+    c.hideHeadRequested,
+    c.hideBackRequested
+  );
+}
+
+/**
+ * Prepares compact pre-filtered top candidates per slot for Stage-2 Grounded Gemini Curation.
+ */
+export function buildClientCandidatesForAi(
+  parsed: ParsedPrompt
+): Partial<Record<EquipSlot, TransmogItem[]>> {
+  const result: Partial<Record<EquipSlot, TransmogItem[]>> = {};
+  for (const slot of VISIBLE_SLOTS) {
+    const candidates = getSlotCandidates(slot, parsed)
+      .sort(
+        (a, b) =>
+          scoreItem(b, parsed, {
+            allowLegacy: parsed.includeLegacyIfEarned && !parsed.constraints.obtainableOnly,
+          }) -
+          scoreItem(a, parsed, {
+            allowLegacy: parsed.includeLegacyIfEarned && !parsed.constraints.obtainableOnly,
+          })
+      )
+      .slice(0, 12);
+    if (candidates.length > 0) {
+      result[slot] = candidates;
+    }
+  }
+  return result;
+}
+
+/**
+ * Applies Stage-1 constraints + Stage-2 verified Item IDs from Gemini onto a ForgeResult,
+ * recomputing metrics and Wowhead v15 URLs cleanly.
+ */
+export function applyAiCuratedResult(
+  baseResult: ForgeResult,
+  stage1: Partial<PromptConstraints> | undefined,
+  aiApproaches: {
+    id: string;
+    conceptName?: string;
+    aiCommentary?: string;
+    picks?: Record<string, { id: number; rationale?: string }>;
+  }[]
+): ForgeResult {
+  const mergedConstraints: PromptConstraints = {
+    ...baseResult.parsed.constraints,
+    ...(stage1
+      ? {
+          avoidRobeOrKilt:
+            typeof stage1.avoidRobeOrKilt === 'boolean'
+              ? stage1.avoidRobeOrKilt
+              : baseResult.parsed.constraints.avoidRobeOrKilt,
+          preferRobeOrKilt:
+            typeof stage1.preferRobeOrKilt === 'boolean'
+              ? stage1.preferRobeOrKilt
+              : baseResult.parsed.constraints.preferRobeOrKilt,
+          preferredWeaponSubtypes:
+            Array.isArray(stage1.preferredWeaponSubtypes) &&
+            stage1.preferredWeaponSubtypes.length > 0
+              ? stage1.preferredWeaponSubtypes
+              : baseResult.parsed.constraints.preferredWeaponSubtypes,
+          avoidWeaponSubtypes:
+            Array.isArray(stage1.avoidWeaponSubtypes) && stage1.avoidWeaponSubtypes.length > 0
+              ? stage1.avoidWeaponSubtypes
+              : baseResult.parsed.constraints.avoidWeaponSubtypes,
+          hideHeadRequested:
+            typeof stage1.hideHeadRequested === 'boolean'
+              ? stage1.hideHeadRequested
+              : baseResult.parsed.constraints.hideHeadRequested,
+          hideBackRequested:
+            typeof stage1.hideBackRequested === 'boolean'
+              ? stage1.hideBackRequested
+              : baseResult.parsed.constraints.hideBackRequested,
+          obtainableOnly:
+            typeof stage1.obtainableOnly === 'boolean'
+              ? stage1.obtainableOnly
+              : baseResult.parsed.constraints.obtainableOnly,
+          preferMinimalGlow:
+            typeof stage1.preferMinimalGlow === 'boolean'
+              ? stage1.preferMinimalGlow
+              : baseResult.parsed.constraints.preferMinimalGlow,
+          colorKeywords:
+            Array.isArray(stage1.colorKeywords) && stage1.colorKeywords.length > 0
+              ? stage1.colorKeywords
+              : baseResult.parsed.constraints.colorKeywords,
+          loreKeywords:
+            Array.isArray(stage1.loreKeywords) && stage1.loreKeywords.length > 0
+              ? stage1.loreKeywords
+              : baseResult.parsed.constraints.loreKeywords,
+          creativeBrief:
+            typeof stage1.creativeBrief === 'string' && stage1.creativeBrief.trim()
+              ? stage1.creativeBrief.trim()
+              : baseResult.parsed.constraints.creativeBrief,
+        }
+      : {}),
+  };
+
+  const nextParsed: ParsedPrompt = {
+    ...baseResult.parsed,
+    constraints: mergedConstraints,
+  };
+
+  const nextApproaches = baseResult.approaches.map((app) => {
+    const match = aiApproaches.find((a) => a.id === app.id);
+    if (!match || !app.available) return app;
+
+    const updatedSlots: Partial<Record<EquipSlot, SlotAssignment>> = { ...app.slots };
+    if (match.picks && app.id !== 'iconic-tier') {
+      for (const slot of VISIBLE_SLOTS) {
+        const pick = match.picks[slot];
+        if (!pick || typeof pick.id !== 'number') continue;
+        const verifiedItem = getItemById(pick.id);
+        if (!verifiedItem || verifiedItem.slot !== slot) continue;
+        if (!isItemCompatible(verifiedItem, nextParsed)) continue;
+
+        updatedSlots[slot] = {
+          slot,
+          item: verifiedItem,
+          isAnchorPiece: app.slots[slot]?.isAnchorPiece,
+          rationale:
+            pick.rationale && pick.rationale.trim()
+              ? pick.rationale.trim()
+              : `Curated by Gemini Artificer from ${verifiedItem.source.sourceLabel} (${verifiedItem.fidelityScore}/100 fidelity).`,
+          alternatives: buildAlternativesList(slot, verifiedItem, nextParsed),
+        };
+      }
+      // If Gemini picked a 2H weapon in mainHand, drop offHand cleanly
+      if (updatedSlots.mainHand && isTwoHandedWeapon(updatedSlots.mainHand.item)) {
+        delete updatedSlots.offHand;
+      }
+    }
+
+    return computeApproachMetricsAndUrls(
+      {
+        ...app,
+        conceptName: match.conceptName?.trim() || app.conceptName,
+        aiCommentary: match.aiCommentary?.trim() || app.aiCommentary,
+        slots: updatedSlots as Record<EquipSlot, SlotAssignment>,
+      },
+      nextParsed,
+      mergedConstraints.hideHeadRequested,
+      mergedConstraints.hideBackRequested
+    );
+  });
+
+  return {
+    ...baseResult,
+    parsed: nextParsed,
+    approaches: nextApproaches,
+    engineMode: 'gemini-enhanced',
+    catalogSize: getCatalogSize(),
+  };
 }
 
 /**
@@ -714,5 +1069,6 @@ export function forgeTransmogOptions(parsed: ParsedPrompt): ForgeResult {
     approaches: [approach1, approach2, approach3],
     generatedAt: new Date().toISOString(),
     engineMode: 'grounded-local',
+    catalogSize: getCatalogSize(),
   };
 }

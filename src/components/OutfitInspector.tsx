@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRightLeft,
   ChevronDown,
   ChevronUp,
   Clock,
+  Compass,
   ExternalLink,
   History,
   Info,
@@ -12,16 +14,19 @@ import {
 } from 'lucide-react';
 import { getItemById } from '../data/itemCatalog';
 import { EXPANSION_META, SLOT_ORDER } from '../data/wowMetadata';
+import { refreshWowheadTooltips } from '../engine/wowheadRuntime';
 import { buildWowheadItemUrl } from '../engine/wowheadUrl';
 import type {
   AvailabilityCategory,
   EquipSlot,
+  PromptConstraints,
   TransmogApproach,
   TransmogItem,
 } from '../types/transmog';
 
 interface OutfitInspectorProps {
   approach: TransmogApproach;
+  constraints: PromptConstraints;
   selectedSlot: EquipSlot | null;
   onSelectSlot: (slot: EquipSlot | null) => void;
   onSwapSlotItem: (slot: EquipSlot, newItem: TransmogItem) => void;
@@ -54,14 +59,88 @@ function AvailabilityBadge({ category }: { category: AvailabilityCategory }) {
   );
 }
 
+function ItemIconTile({ item }: { item: TransmogItem }) {
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const itemKey = `${item.id}:${item.icon ?? ''}`;
+  const iconUrl =
+    item.icon && failedKey !== itemKey
+      ? `https://wow.zamimg.com/images/wow/icons/large/${item.icon}.jpg`
+      : null;
+
+  if (iconUrl) {
+    return (
+      <div className="item-icon-tile">
+        <img
+          src={iconUrl}
+          alt=""
+          className="item-icon-tile__img"
+          loading="lazy"
+          onError={() => setFailedKey(itemKey)}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="item-swatch"
+      style={{
+        background: `linear-gradient(135deg, ${item.visual.primaryHex} 45%, ${item.visual.secondaryHex} 100%)`,
+        boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.14)',
+      }}
+    >
+      <span
+        className="item-swatch__core"
+        style={{ backgroundColor: item.visual.emissiveHex }}
+      />
+    </div>
+  );
+}
+
+function buildConstraintBadges(constraints: PromptConstraints): string[] {
+  const badges: string[] = [];
+  if (constraints.avoidRobeOrKilt) badges.push('No Robes / Kilts (Pants Only)');
+  if (constraints.preferRobeOrKilt) badges.push('Robe / Kilt Silhouette');
+  if (constraints.preferredWeaponSubtypes.length > 0) {
+    badges.push(
+      `Weapons: ${constraints.preferredWeaponSubtypes
+        .map((w) => w.replace('1h-', '1H ').replace('2h-', '2H '))
+        .join(', ')}`
+    );
+  }
+  if (constraints.avoidWeaponSubtypes.length > 0) {
+    badges.push(`Avoid: ${constraints.avoidWeaponSubtypes.join(', ')}`);
+  }
+  if (constraints.hideHeadRequested) badges.push('Hide Helm');
+  if (constraints.hideBackRequested) badges.push('Hide Cloak');
+  if (constraints.obtainableOnly) badges.push('Obtainable Only');
+  if (constraints.preferMinimalGlow) badges.push('Low-Glow / Grounded');
+  if (constraints.colorKeywords.length > 0) {
+    badges.push(`Palette: ${constraints.colorKeywords.join(', ')}`);
+  }
+  if (constraints.loreKeywords.length > 0) {
+    badges.push(`Motifs: ${constraints.loreKeywords.join(', ')}`);
+  }
+  return badges;
+}
+
 export function OutfitInspector({
   approach,
+  constraints,
   selectedSlot,
   onSelectSlot,
   onSwapSlotItem,
   hideHead,
   hideBack,
 }: OutfitInspectorProps) {
+  const constraintBadges = buildConstraintBadges(constraints);
+
+  // Refresh Wowhead hover tooltips whenever outfit items change
+  useEffect(() => {
+    const id = window.setTimeout(() => refreshWowheadTooltips(), 120);
+    return () => window.clearTimeout(id);
+  }, [approach]);
+
   return (
     <section className="inspector-shell" aria-label="Armor and Weapon Slot Ledger">
       {/* Concept Summary Banner */}
@@ -80,6 +159,27 @@ export function OutfitInspector({
 
         <p className="concept-banner__summary">{approach.summary}</p>
         <p className="concept-banner__philosophy">{approach.designPhilosophy}</p>
+
+        {(constraints.creativeBrief || constraintBadges.length > 0) && (
+          <div className="brief-banner">
+            <div className="brief-banner__head">
+              <Compass size={14} />
+              <strong>Prompt Comprehension &amp; Active Directives</strong>
+            </div>
+            {constraints.creativeBrief && (
+              <p className="brief-banner__copy">{constraints.creativeBrief}</p>
+            )}
+            {constraintBadges.length > 0 && (
+              <div className="brief-badges">
+                {constraintBadges.map((b) => (
+                  <span key={b} className="brief-badge">
+                    {b}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {approach.historicalEnsembleNote && (
           <div className="ensemble-note">
@@ -115,6 +215,7 @@ export function OutfitInspector({
           const modernSwap = item.modernAlternativeId
             ? getItemById(item.modernAlternativeId)
             : undefined;
+          const whAttr = `item=${item.id}${item.bonusId ? `&bonus=${item.bonusId}` : ''}`;
 
           return (
             <article
@@ -136,25 +237,19 @@ export function OutfitInspector({
                   }
                 }}
               >
-                {/* Swatch + Slot Meta */}
+                {/* Official WoW Icon + Slot Meta */}
                 <div className="slot-row__left">
-                  <div
-                    className="item-swatch"
-                    style={{
-                      background: `linear-gradient(135deg, ${item.visual.primaryHex} 45%, ${item.visual.secondaryHex} 100%)`,
-                      boxShadow: `inset 0 0 0 1px rgba(255,255,255,0.14)`,
-                    }}
-                  >
-                    <span
-                      className="item-swatch__core"
-                      style={{ backgroundColor: item.visual.emissiveHex }}
-                    />
-                  </div>
+                  <ItemIconTile item={item} />
 
                   <div className="slot-row__identity">
                     <div className="slot-row__meta-line">
                       <span className="slot-label">{meta.label}</span>
                       <span className="era-tag">{expMeta.shortName}</span>
+                      {item.weaponSubtype && (
+                        <span className="era-tag">
+                          {item.weaponSubtype.replace('1h-', '1H ').replace('2h-', '2H ')}
+                        </span>
+                      )}
                       {assignment.isAnchorPiece && (
                         <span className="anchor-tag">Anchor Piece</span>
                       )}
@@ -164,6 +259,7 @@ export function OutfitInspector({
                     <div className="slot-row__item-line">
                       <a
                         href={buildWowheadItemUrl(item.id, item.bonusId)}
+                        data-wowhead={whAttr}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="item-link"
