@@ -56,6 +56,13 @@ export function App() {
   });
   const [activeApproachId, setActiveApproachId] =
     useState<ApproachType>('mixed-custom');
+  const [activeVariantByApproach, setActiveVariantByApproach] = useState<
+    Record<ApproachType, number>
+  >({
+    'mixed-custom': 0,
+    'curated-hybrid': 0,
+    'iconic-tier': 0,
+  });
   const [selectedSlot, setSelectedSlot] = useState<EquipSlot | null>('shoulder');
   const [hideHead, setHideHead] = useState(false);
   const [hideBack, setHideBack] = useState(false);
@@ -88,11 +95,24 @@ export function App() {
     promptInputRef.current = promptInput;
   }, [promptInput]);
 
-  const activeApproach = useMemo(() => {
+  const activeCategory = useMemo(() => {
     const found = forgeResult.approaches.find((a) => a.id === activeApproachId);
     if (found && found.available) return found;
     return forgeResult.approaches[0];
   }, [forgeResult, activeApproachId]);
+
+  const activeVariantIndex = useMemo(() => {
+    const requested = activeVariantByApproach[activeCategory.id] ?? 0;
+    const maxIdx = Math.max(0, (activeCategory.variants?.length ?? 1) - 1);
+    return Math.min(requested, maxIdx);
+  }, [activeCategory, activeVariantByApproach]);
+
+  const activeApproach = useMemo(() => {
+    if (activeCategory.variants && activeCategory.variants[activeVariantIndex]) {
+      return activeCategory.variants[activeVariantIndex];
+    }
+    return activeCategory;
+  }, [activeCategory, activeVariantIndex]);
 
   useEffect(() => {
     const pal = THEME_PALETTES[forgeResult.parsed.primaryTheme ?? 'iron'];
@@ -378,44 +398,58 @@ export function App() {
     (slot: EquipSlot, newItem: TransmogItem) => {
       setForgeResult((prev) => {
         const nextApproaches = prev.approaches.map((app) => {
-          if (app.id !== activeApproach.id) return app;
-          const prevSlot = app.slots[slot];
+          if (app.id !== activeCategory.id) return app;
 
-          const prevItem = prevSlot?.item;
-          const nextAlts = prevSlot && prevItem
-            ? [
-                prevItem,
-                ...prevSlot.alternatives.filter((a) => a.id !== newItem.id),
-              ].slice(0, 6)
-            : [];
+          const applySwap = (target: typeof app) => {
+            const prevSlot = target.slots[slot];
+            const prevItem = prevSlot?.item;
+            const nextAlts =
+              prevSlot && prevItem
+                ? [
+                    prevItem,
+                    ...prevSlot.alternatives.filter((a) => a.id !== newItem.id),
+                  ].slice(0, 6)
+                : [];
 
-          const updatedSlots = {
-            ...app.slots,
-            [slot]: {
-              slot,
-              item: newItem,
-              isAnchorPiece: false,
-              rationale:
-                prevItem && (prevItem.source.category === 'legacy' || prevItem.isLowPolyWarning)
-                  ? `Swapped from ${prevItem.name} to active modern high-poly alternative (${newItem.fidelityScore}/100 fidelity).`
-                  : `Selected from ${newItem.source.sourceLabel} (${newItem.fidelityScore}/100 fidelity).`,
-              alternatives: nextAlts,
-            },
+            const updatedSlots = {
+              ...target.slots,
+              [slot]: {
+                slot,
+                item: newItem,
+                isAnchorPiece: false,
+                rationale:
+                  prevItem &&
+                  (prevItem.source.category === 'legacy' || prevItem.isLowPolyWarning)
+                    ? `Swapped from ${prevItem.name} to active modern high-poly alternative (${newItem.fidelityScore}/100 fidelity).`
+                    : `Selected from ${newItem.source.sourceLabel} (${newItem.fidelityScore}/100 fidelity).`,
+                alternatives: nextAlts,
+              },
+            };
+
+            return computeApproachMetricsAndUrls(
+              { ...target, slots: updatedSlots },
+              prev.parsed,
+              hideHead,
+              hideBack,
+              hiddenSlots
+            );
           };
 
-          return computeApproachMetricsAndUrls(
-            { ...app, slots: updatedSlots },
-            prev.parsed,
-            hideHead,
-            hideBack,
-            hiddenSlots
-          );
+          if (app.variants && app.variants.length > 0) {
+            const nextVariants = app.variants.map((v, idx) =>
+              idx === activeVariantIndex ? applySwap(v) : v
+            );
+            const primary = nextVariants[0];
+            return { ...primary, variants: nextVariants };
+          }
+
+          return applySwap(app);
         });
 
         return { ...prev, approaches: nextApproaches };
       });
     },
-    [activeApproach.id, hideHead, hideBack, hiddenSlots]
+    [activeCategory.id, activeVariantIndex, hideHead, hideBack, hiddenSlots]
   );
 
   const handleSaveGeminiKey = (newKey: string) => {
@@ -477,10 +511,17 @@ export function App() {
 
         <ApproachTabs
           approaches={forgeResult.approaches}
-          activeApproachId={activeApproach.id}
+          activeApproachId={activeCategory.id}
+          activeVariantIndex={activeVariantIndex}
           onSelectApproach={(id) => {
             setActiveApproachId(id);
             setSelectedSlot('shoulder');
+          }}
+          onSelectVariant={(idx) => {
+            setActiveVariantByApproach((prev) => ({
+              ...prev,
+              [activeCategory.id]: idx,
+            }));
           }}
         />
 

@@ -306,6 +306,7 @@ export interface TransmogApproach {
   wowheadParamsDisplay: string;
   ingameOutfitMacro: string;
   aiCommentary?: string;
+  variants?: TransmogApproach[];
 }
 
 export interface ForgeResult {

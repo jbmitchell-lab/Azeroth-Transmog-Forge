@@ -665,7 +665,10 @@ export function computeApproachMetricsAndUrls(
  * Synthesizes an original ensemble strictly blended across 4+ distinct expansions,
  * honoring every natural-language silhouette, weapon, and availability directive.
  */
-function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
+function buildApproach1MixedCustom(
+  parsed: ParsedPrompt,
+  excludeItemIds?: Set<number>
+): TransmogApproach {
   const slots = {} as Record<EquipSlot, SlotAssignment>;
   const usedExpansions = new Set<ExpansionId>();
   const usedSetCounts = new Map<string, number>();
@@ -685,13 +688,14 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
     'wrist',
   ];
 
-  // Only apply the curated Dark Iron Lightning signature blend when the user hasn't entered
-  // custom aesthetic/color/lore keywords that should drive a fresh synthesis.
+  // Only apply the curated Dark Iron Lightning signature blend on Option 1 when the user
+  // hasn't entered custom aesthetic/color/lore keywords.
   const hasCustomAestheticKeywords =
     (c.promptKeywords?.length ?? 0) > 0 ||
     c.colorKeywords.length > 0 ||
     c.loreKeywords.length > 0;
   const isSignatureDarkIronLightningShaman =
+    !excludeItemIds?.size &&
     parsed.race.id === 34 &&
     parsed.wowClass.id === 7 &&
     parsed.primaryTheme === 'lightning' &&
@@ -798,8 +802,13 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
       }
     }
 
-    const candidates = getSlotCandidates(slot, parsed);
-    if (candidates.length === 0) continue;
+    const rawCandidates = getSlotCandidates(slot, parsed);
+    if (rawCandidates.length === 0) continue;
+    const filteredCandidates =
+      excludeItemIds && excludeItemIds.size > 0
+        ? rawCandidates.filter((cand) => !excludeItemIds.has(cand.id))
+        : rawCandidates;
+    const candidates = filteredCandidates.length > 0 ? filteredCandidates : rawCandidates;
 
     // If mainHand ended up being a 2H weapon, skip offHand cleanly
     if (slot === 'offHand' && slots.mainHand && isTwoHandedWeapon(slots.mainHand.item)) {
@@ -858,11 +867,15 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
     };
   }
 
+  const focalColor = anchorPalette?.family
+    ? anchorPalette.family.charAt(0).toUpperCase() + anchorPalette.family.slice(1)
+    : undefined;
   const themeTitle = parsed.primaryTheme
     ? THEME_PALETTES[parsed.primaryTheme].label.split(' ')[0]
-    : c.colorKeywords[0]
-      ? c.colorKeywords[0].charAt(0).toUpperCase() + c.colorKeywords[0].slice(1)
-      : 'Custom';
+    : focalColor ??
+      (c.colorKeywords[0]
+        ? c.colorKeywords[0].charAt(0).toUpperCase() + c.colorKeywords[0].slice(1)
+        : 'Custom');
   const conceptName = isSignatureDarkIronLightningShaman
     ? c.avoidRobeOrKilt
       ? 'Blackrock Stormcaller — Armored Vanguard'
@@ -907,21 +920,36 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
  * Locks a commanding 2–3 piece visual anchor from a top high-poly set,
  * then blends external pieces across other eras & racial heritage.
  */
-function buildApproach2CuratedHybrid(parsed: ParsedPrompt): TransmogApproach {
+function buildApproach2CuratedHybrid(
+  parsed: ParsedPrompt,
+  excludeSetIds?: Set<string>
+): TransmogApproach | null {
   const slots = {} as Record<EquipSlot, SlotAssignment>;
   const c = parsed.constraints;
   const catalog = getFullCatalog();
 
   const shoulderCandidates = getSlotCandidates('shoulder', parsed)
-    .filter((i) => Boolean(i.setId) && !i.isLowPolyWarning && i.source.category !== 'legacy')
+    .filter(
+      (i) =>
+        Boolean(i.setId) &&
+        !i.isLowPolyWarning &&
+        i.source.category !== 'legacy' &&
+        !(excludeSetIds && i.setId && excludeSetIds.has(i.setId))
+    )
     .sort((a, b) => scoreItem(b, parsed) - scoreItem(a, parsed));
 
   const skybreakerAnchor =
-    parsed.wowClass.id === 7 && parsed.primaryTheme === 'lightning' && !c.preferMinimalGlow
+    !excludeSetIds?.has('skybreaker-mythic') &&
+    parsed.wowClass.id === 7 &&
+    parsed.primaryTheme === 'lightning' &&
+    !c.preferMinimalGlow
       ? getItemById(147180)
       : undefined;
 
   const anchorShoulder = skybreakerAnchor ?? shoulderCandidates[0];
+  if (!anchorShoulder && excludeSetIds && excludeSetIds.size > 0) {
+    return null;
+  }
   const anchorSetId = anchorShoulder?.setId;
   const anchorSetName = anchorShoulder?.setName ?? 'High-Fidelity Anchor Set';
 
@@ -1360,13 +1388,101 @@ export function applyAiCuratedResult(
   };
 }
 
+function countDistinctSlots(a: TransmogApproach, b: TransmogApproach): number {
+  let diff = 0;
+  for (const slot of VISIBLE_SLOTS) {
+    if (a.slots[slot]?.item?.id !== b.slots[slot]?.item?.id) diff++;
+  }
+  return diff;
+}
+
+function buildApproach1WithVariants(parsed: ParsedPrompt): TransmogApproach {
+  const v1 = buildApproach1MixedCustom(parsed);
+  const variants: TransmogApproach[] = [v1];
+  const excluded = new Set<number>();
+
+  for (const attempt of [2, 3]) {
+    const prev = variants[variants.length - 1];
+    for (const focalSlot of ['shoulder', 'chest', 'head', 'legs', 'mainHand'] as EquipSlot[]) {
+      const id = prev.slots[focalSlot]?.item?.id;
+      if (id) excluded.add(id);
+    }
+    const next = buildApproach1MixedCustom(parsed, excluded);
+    const isDistinct = variants.every((existing) => countDistinctSlots(existing, next) >= 5);
+    if (isDistinct) {
+      // Ensure conceptName is visually distinguishable if two variants share a color family
+      if (variants.some((v) => v.conceptName === next.conceptName)) {
+        const expTag = next.slots.shoulder?.item?.expansion?.toUpperCase() || `Option ${attempt}`;
+        next.conceptName = `${next.conceptName} (${expTag})`;
+      }
+      variants.push(next);
+    }
+  }
+
+  return variants.length > 1 ? { ...v1, variants } : v1;
+}
+
+function buildApproach2WithVariants(parsed: ParsedPrompt): TransmogApproach {
+  const v1 = buildApproach2CuratedHybrid(parsed)!;
+  const variants: TransmogApproach[] = [v1];
+  const usedSets = new Set<string>();
+  const firstSetId = v1.slots.shoulder?.item?.setId;
+  if (firstSetId) usedSets.add(firstSetId);
+
+  for (let i = 0; i < 2; i++) {
+    const next = buildApproach2CuratedHybrid(parsed, usedSets);
+    if (!next) break;
+    const nextSetId = next.slots.shoulder?.item?.setId;
+    if (nextSetId) usedSets.add(nextSetId);
+    const isDistinct =
+      next.anchorSetName !== v1.anchorSetName &&
+      variants.every((existing) => countDistinctSlots(existing, next) >= 4);
+    if (isDistinct) {
+      variants.push(next);
+    }
+  }
+
+  return variants.length > 1 ? { ...v1, variants } : v1;
+}
+
+function buildApproach3WithVariants(parsed: ParsedPrompt): TransmogApproach {
+  const primary = buildApproach3IconicTier(parsed);
+  if (!primary.available || !parsed.primaryTheme) return primary;
+
+  const matchingTiers = ICONIC_TIER_SETS.filter(
+    (tier) =>
+      tier.classId === parsed.wowClass.id &&
+      tier.themes.includes(parsed.primaryTheme!)
+  );
+  if (matchingTiers.length <= 1) return primary;
+
+  // Build additional iconic tier variants for any other matching tiers (up to 3 total)
+  const variants: TransmogApproach[] = [primary];
+  for (const tier of matchingTiers.slice(0, 3)) {
+    if (tier.name === primary.anchorSetName || tier.name === primary.conceptName) continue;
+    const altParsed: ParsedPrompt = {
+      ...parsed,
+      styleDescriptors: tier.id.includes('vindictive')
+        ? [...parsed.styleDescriptors, 'pvp']
+        : parsed.styleDescriptors.filter((d) => d !== 'pvp' && d !== 'gladiator'),
+    };
+    const alt = buildApproach3IconicTier(altParsed);
+    if (alt.available && alt.conceptName !== primary.conceptName && !variants.some((v) => v.conceptName === alt.conceptName)) {
+      variants.push(alt);
+    }
+  }
+
+  return variants.length > 1 ? { ...primary, variants } : primary;
+}
+
 /**
- * Main entry point: synthesizes all 3 strategic transmog approaches for any parsed request.
+ * Main entry point: synthesizes all 3 strategic transmog approaches (each with multiple
+ * distinct, meaningful variations when the catalog supports them).
  */
 export function forgeTransmogOptions(parsed: ParsedPrompt): ForgeResult {
-  const approach1 = buildApproach1MixedCustom(parsed);
-  const approach2 = buildApproach2CuratedHybrid(parsed);
-  const approach3 = buildApproach3IconicTier(parsed);
+  const approach1 = buildApproach1WithVariants(parsed);
+  const approach2 = buildApproach2WithVariants(parsed);
+  const approach3 = buildApproach3WithVariants(parsed);
 
   return {
     parsed,

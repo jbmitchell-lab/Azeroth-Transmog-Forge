@@ -530,14 +530,18 @@ export function PromptForgeBar({
           </select>
         </div>
 
-        <label className="legacy-check" htmlFor="check-legacy-veteran">
+        <label
+          className="legacy-check"
+          htmlFor="check-legacy-veteran"
+          title="Allow retired/unobtainable items (Elite PvP, Mage Tower, Challenge Mode) in recommendations"
+        >
           <input
             id="check-legacy-veteran"
             type="checkbox"
             checked={parsed.includeLegacyIfEarned}
             onChange={(e) => onToggleLegacy(e.target.checked)}
           />
-          <span>Veteran Legacy Mode</span>
+          <span>Include Unobtainable / Retired Gear</span>
         </label>
       </div>
     </section>
