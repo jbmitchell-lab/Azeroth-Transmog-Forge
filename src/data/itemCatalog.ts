@@ -7,6 +7,11 @@ interface Db2DisplayEntry {
   isRobe?: boolean;
   icon?: string | null;
   weaponSubtype?: string | null;
+  colorFamily?: string;
+  paletteHsl?: number[];
+  colorTags?: string[];
+  iconPrimaryHex?: string;
+  iconSecondaryHex?: string;
 }
 
 const DB2_DISPLAY_MAP = db2DisplayMapRaw as Record<string, Db2DisplayEntry>;
@@ -5363,6 +5368,17 @@ for (const item of ITEM_CATALOG) {
     }
     if (db2.weaponSubtype && !item.weaponSubtype) {
       item.weaponSubtype = db2.weaponSubtype;
+    }
+    if (db2.colorFamily) {
+      item.visual.colorFamily = db2.colorFamily;
+    }
+    if (db2.paletteHsl) {
+      item.visual.paletteHsl = db2.paletteHsl;
+    }
+    if (db2.colorTags) {
+      for (const ct of db2.colorTags) {
+        if (!item.tags.includes(ct)) item.tags.push(ct);
+      }
     }
   }
   ITEM_BY_ID.set(item.id, item);

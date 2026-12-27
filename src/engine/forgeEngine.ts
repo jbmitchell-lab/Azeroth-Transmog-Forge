@@ -158,10 +158,149 @@ function expandPromptKeywords(keywords: string[]): { direct: string[]; synonyms:
   return { direct, synonyms: Array.from(synSet) };
 }
 
+interface AnchorPalette {
+  family?: string;
+  hsl?: number[];
+}
+
+const NEUTRAL_COLOR_FAMILIES = new Set(['obsidian', 'steel', 'silver', 'bronze']);
+
+const WORD_TO_COLOR_FAMILY: Record<string, string> = {
+  crimson: 'crimson',
+  red: 'crimson',
+  scarlet: 'crimson',
+  blood: 'crimson',
+  ruby: 'crimson',
+  orange: 'flame',
+  ember: 'flame',
+  flame: 'flame',
+  amber: 'flame',
+  gold: 'gold',
+  golden: 'gold',
+  gilded: 'gold',
+  yellow: 'gold',
+  brass: 'bronze',
+  bronze: 'bronze',
+  copper: 'bronze',
+  brown: 'bronze',
+  green: 'emerald',
+  emerald: 'emerald',
+  jade: 'emerald',
+  fel: 'emerald',
+  teal: 'teal',
+  cyan: 'teal',
+  turquoise: 'teal',
+  blue: 'cobalt',
+  cobalt: 'cobalt',
+  azure: 'cobalt',
+  sapphire: 'cobalt',
+  purple: 'violet',
+  violet: 'violet',
+  amethyst: 'violet',
+  black: 'obsidian',
+  obsidian: 'obsidian',
+  charcoal: 'obsidian',
+  ebony: 'obsidian',
+  iron: 'steel',
+  steel: 'steel',
+  gray: 'steel',
+  grey: 'steel',
+  silver: 'silver',
+  white: 'silver',
+  ivory: 'silver',
+  pearl: 'silver',
+};
+
+const THEME_PREFERRED_FAMILIES: Record<string, string[]> = {
+  lightning: ['cobalt', 'teal', 'steel', 'silver', 'gold'],
+  fire: ['crimson', 'flame', 'gold', 'obsidian', 'bronze'],
+  void: ['violet', 'obsidian', 'cobalt', 'silver'],
+  frost: ['cobalt', 'teal', 'silver', 'steel'],
+  light: ['gold', 'silver', 'bronze', 'crimson'],
+  fel: ['emerald', 'obsidian', 'bronze', 'steel'],
+  nature: ['emerald', 'bronze', 'gold', 'teal'],
+  arcane: ['violet', 'cobalt', 'gold', 'silver'],
+  iron: ['obsidian', 'steel', 'bronze', 'crimson', 'flame'],
+};
+
+function getRequestedColorFamilies(parsed: ParsedPrompt): string[] {
+  const fams = new Set<string>();
+  const words = [...parsed.constraints.colorKeywords, ...(parsed.constraints.promptKeywords ?? [])];
+  for (const w of words) {
+    const mapped = WORD_TO_COLOR_FAMILY[w.toLowerCase()];
+    if (mapped) fams.add(mapped);
+  }
+  return Array.from(fams);
+}
+
+function computeColorHarmonyScore(
+  item: TransmogItem,
+  parsed: ParsedPrompt,
+  anchor?: AnchorPalette
+): number {
+  const fam = item.visual.colorFamily;
+  const hsl = item.visual.paletteHsl;
+  if (!fam && !hsl) return 0;
+
+  let bonus = 0;
+  const requested = getRequestedColorFamilies(parsed);
+
+  // 1. Explicit user color request takes highest priority
+  if (requested.length > 0 && fam) {
+    if (requested.includes(fam)) {
+      bonus += 56;
+    } else if (NEUTRAL_COLOR_FAMILIES.has(fam)) {
+      bonus += 14; // Neutral metals pair cleanly with any requested color
+    } else {
+      bonus -= 68; // Hard-penalize clashing chromatic colors (e.g. emerald when crimson requested)
+    }
+  } else if (fam) {
+    // Soft theme-to-color alignment when no explicit color word was typed
+    const themeFams = THEME_PREFERRED_FAMILIES[parsed.primaryTheme] ?? [];
+    if (themeFams.includes(fam)) {
+      bonus += 16;
+    } else if (!NEUTRAL_COLOR_FAMILIES.has(fam)) {
+      bonus -= 22;
+    }
+  }
+
+  // 2. Real perceptual color harmony against the outfit's focal anchor piece
+  if (anchor && (anchor.family || anchor.hsl)) {
+    const aFam = anchor.family;
+    const aHsl = anchor.hsl;
+    const itemNeutral = fam ? NEUTRAL_COLOR_FAMILIES.has(fam) : false;
+    const anchorNeutral = aFam ? NEUTRAL_COLOR_FAMILIES.has(aFam) : false;
+
+    if (fam && aFam && fam === aFam) {
+      bonus += 48;
+    } else if (itemNeutral && anchorNeutral) {
+      bonus += 26;
+    } else if (itemNeutral || anchorNeutral) {
+      bonus += 18;
+    } else if (hsl && aHsl) {
+      // Both chromatic: measure circular hue distance (0..180 deg)
+      const rawDiff = Math.abs(hsl[0] - aHsl[0]);
+      const hDiff = Math.min(rawDiff, 360 - rawDiff);
+      const lDiff = Math.abs(hsl[2] - aHsl[2]);
+      if (hDiff <= 25) {
+        bonus += 42 - lDiff * 0.25;
+      } else if (hDiff <= 48) {
+        bonus += 14 - lDiff * 0.2;
+      } else if (hDiff > 72) {
+        bonus -= 64; // Prevent clown-suit clashing hues
+      } else {
+        bonus -= 28;
+      }
+    }
+  }
+
+  return bonus;
+}
+
 /**
- * Multi-factor scoring function balancing Prompt Keywords, Theme Synergy, Model Fidelity,
- * Natural-Language Prompt Constraints (no kilt, weapon subtypes, colors, lore, glow),
- * Racial/Class Identity, and Active Obtainability.
+ * Multi-factor scoring function balancing Real Visual Color Harmony, Prompt Keywords,
+ * Theme Synergy, Model Fidelity, Natural-Language Constraints, Racial/Class Identity,
+ * and Active Obtainability.
  */
 function scoreItem(
   item: TransmogItem,
@@ -171,10 +310,14 @@ function scoreItem(
     penalizeExpansions?: Set<ExpansionId>;
     penalizeSetIds?: Map<string, number>;
     allowLegacy?: boolean;
+    anchorPalette?: AnchorPalette;
   }
 ): number {
   let score = 0;
   const c = parsed.constraints;
+
+  // 0. Real Icon-Extracted Visual Color Harmony (stops mismatched clown-suit colors!)
+  score += computeColorHarmonyScore(item, parsed, options?.anchorPalette);
 
   // 1. Theme Alignment (Primary driver alongside prompt keywords)
   if (item.themes[0] === parsed.primaryTheme) {
@@ -271,19 +414,19 @@ function scoreItem(
     }
   }
 
-  // 7. Expansion Diversity & Source Blending Controls
+  // 7. Expansion Diversity & Source Blending Controls (gentle so it never overrides color harmony!)
   if (options?.penalizeExpansions?.has(item.expansion)) {
-    score -= 18;
+    score -= 8;
   }
   if (options?.preferExpansions?.has(item.expansion)) {
-    score += 12;
+    score += 10;
   }
   if (item.setId && options?.penalizeSetIds) {
     const usedCount = options.penalizeSetIds.get(item.setId) ?? 0;
     if (usedCount >= 2) {
-      score -= 45;
+      score -= 36;
     } else if (usedCount === 1) {
-      score -= 14;
+      score -= 10;
     }
   }
 
@@ -380,14 +523,27 @@ export function getDatabaseItemsForSlot(
 function buildAlternativesList(
   slot: EquipSlot,
   chosen: TransmogItem,
-  parsed: ParsedPrompt
+  parsed: ParsedPrompt,
+  anchorPalette?: AnchorPalette
 ): TransmogItem[] {
+  const paletteRef: AnchorPalette | undefined =
+    anchorPalette ??
+    (chosen.visual.colorFamily || chosen.visual.paletteHsl
+      ? { family: chosen.visual.colorFamily, hsl: chosen.visual.paletteHsl }
+      : undefined);
+
   const candidates = getSlotCandidates(slot, parsed)
     .filter((c) => c.id !== chosen.id)
     .sort(
       (a, b) =>
-        scoreItem(b, parsed, { allowLegacy: !parsed.constraints.obtainableOnly }) -
-        scoreItem(a, parsed, { allowLegacy: !parsed.constraints.obtainableOnly })
+        scoreItem(b, parsed, {
+          allowLegacy: !parsed.constraints.obtainableOnly,
+          anchorPalette: paletteRef,
+        }) -
+        scoreItem(a, parsed, {
+          allowLegacy: !parsed.constraints.obtainableOnly,
+          anchorPalette: paletteRef,
+        })
     );
 
   // Deduplicate by name so alternatives show distinct models, strongly preferring theme/prompt matches
@@ -598,6 +754,8 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
         }
       : {};
 
+  let anchorPalette: AnchorPalette | undefined;
+
   for (const slot of buildOrder) {
     const sig = signatureOverrides[slot];
     if (sig) {
@@ -605,11 +763,14 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
       if (item && isItemCompatible(item, parsed)) {
         usedExpansions.add(item.expansion);
         if (item.setId) usedSetCounts.set(item.setId, (usedSetCounts.get(item.setId) ?? 0) + 1);
+        if (!anchorPalette && (item.visual.colorFamily || item.visual.paletteHsl)) {
+          anchorPalette = { family: item.visual.colorFamily, hsl: item.visual.paletteHsl };
+        }
         slots[slot] = {
           slot,
           item,
           rationale: sig.rationale,
-          alternatives: buildAlternativesList(slot, item, parsed),
+          alternatives: buildAlternativesList(slot, item, parsed, anchorPalette),
         };
         continue;
       }
@@ -628,11 +789,13 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
         penalizeExpansions: usedExpansions,
         penalizeSetIds: usedSetCounts,
         allowLegacy: parsed.includeLegacyIfEarned && !c.obtainableOnly,
+        anchorPalette,
       });
       const scoreB = scoreItem(b, parsed, {
         penalizeExpansions: usedExpansions,
         penalizeSetIds: usedSetCounts,
         allowLegacy: parsed.includeLegacyIfEarned && !c.obtainableOnly,
+        anchorPalette,
       });
       return scoreB - scoreA;
     });
@@ -642,28 +805,32 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
     if (chosen.setId) {
       usedSetCounts.set(chosen.setId, (usedSetCounts.get(chosen.setId) ?? 0) + 1);
     }
+    if (!anchorPalette && (chosen.visual.colorFamily || chosen.visual.paletteHsl)) {
+      anchorPalette = { family: chosen.visual.colorFamily, hsl: chosen.visual.paletteHsl };
+    }
 
     const themeLabel = THEME_PALETTES[parsed.primaryTheme].label;
+    const colorNote = chosen.visual.colorFamily ? ` (${chosen.visual.colorFamily} palette)` : '';
     let rationale: string;
     if (chosen.raceRestriction?.includes(parsed.race.id)) {
       rationale = `Racial ${parsed.race.name} heritage accent grounding the mixed-era silhouette.`;
     } else if (slot === 'legs' && c.avoidRobeOrKilt) {
-      rationale = `Honors your no-kilt directive with high-poly ${chosen.expansion.toUpperCase()} trousers (${chosen.fidelityScore}/100 fidelity) matching ${themeLabel.toLowerCase()} tones.`;
+      rationale = `Honors your no-kilt directive with high-poly ${chosen.expansion.toUpperCase()} trousers${colorNote} matching ${themeLabel.toLowerCase()} tones.`;
     } else if (
       (slot === 'mainHand' || slot === 'offHand') &&
       c.preferredWeaponSubtypes.length > 0 &&
       matchesWeaponSubtype(chosen, c.preferredWeaponSubtypes)
     ) {
-      rationale = `Matched your requested ${chosen.weaponSubtype?.replace('1h-', '1H ').replace('2h-', '2H ') ?? 'weapon'} directive from ${chosen.source.sourceLabel} (${chosen.fidelityScore}/100 fidelity).`;
+      rationale = `Matched your requested ${chosen.weaponSubtype?.replace('1h-', '1H ').replace('2h-', '2H ') ?? 'weapon'} directive from ${chosen.source.sourceLabel}${colorNote}.`;
     } else {
-      rationale = `Selected from ${chosen.source.sourceLabel} (${chosen.fidelityScore}/100 fidelity) to broaden expansion diversity while matching ${themeLabel.toLowerCase()} tones.`;
+      rationale = `Color-harmonized ${chosen.expansion.toUpperCase()} piece${colorNote} from ${chosen.source.sourceLabel} (${chosen.fidelityScore}/100 fidelity).`;
     }
 
     slots[slot] = {
       slot,
       item: chosen,
       rationale,
-      alternatives: buildAlternativesList(slot, chosen, parsed),
+      alternatives: buildAlternativesList(slot, chosen, parsed, anchorPalette),
     };
   }
 

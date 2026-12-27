@@ -40,6 +40,8 @@ interface PromptForgeBarProps {
   isEnhancingAi: boolean;
   isForging: boolean;
   lastForgedPrompt: string | null;
+  hasAiEnabled: boolean;
+  onOpenAiSettings: () => void;
 }
 
 const REGIONS: WowRegion[] = ['us', 'eu', 'kr', 'tw'];
@@ -70,6 +72,8 @@ export function PromptForgeBar({
   isEnhancingAi,
   isForging,
   lastForgedPrompt,
+  hasAiEnabled,
+  onOpenAiSettings,
 }: PromptForgeBarProps) {
   const [importOpen, setImportOpen] = useState(false);
   const [charNameInput, setCharNameInput] = useState('');
@@ -458,6 +462,25 @@ export function PromptForgeBar({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {!hasAiEnabled && (
+        <div className="ai-mode-hint">
+          <div className="ai-mode-hint__copy">
+            <Sparkles size={14} />
+            <span>
+              <strong>Local Color-Harmony Mode:</strong> Matching keywords &amp; real icon colors offline. For full natural-language reading of nuanced descriptions, connect a free Gemini API key.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn-browse-db"
+            onClick={onOpenAiSettings}
+          >
+            <Sparkles size={13} />
+            <span>Enable Gemini AI</span>
+          </button>
         </div>
       )}
 

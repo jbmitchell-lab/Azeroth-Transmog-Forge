@@ -158,6 +158,8 @@ export interface TransmogItem {
     primaryHex: string;
     secondaryHex: string;
     emissiveHex: string;
+    colorFamily?: string;
+    paletteHsl?: number[];
     metalness: number;
     roughness: number;
     shoulderStyle?: ShoulderGeometryStyle;

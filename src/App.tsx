@@ -452,6 +452,8 @@ export function App() {
           isEnhancingAi={isEnhancingAi}
           isForging={isForging}
           lastForgedPrompt={lastForgedPrompt}
+          hasAiEnabled={Boolean(geminiKey.trim() || serverGeminiConfigured)}
+          onOpenAiSettings={() => setSettingsOpen(true)}
         />
 
         {statusNotice && (

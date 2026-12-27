@@ -571,9 +571,11 @@ function buildTargetedCandidatesForSlot(slot, clientCandidates, stage1, ctx) {
       avail: item.source?.category || 'obtainable',
       robe: Boolean(item.visual?.isRobe),
       weapon: item.weaponSubtype || null,
+      color: item.visual?.colorFamily || null,
+      hex: item.visual?.primaryHex || null,
       themes: item.themes,
     });
-    if (picked.length >= 10) break;
+    if (picked.length >= 12) break;
   }
 
   return picked;
@@ -664,10 +666,11 @@ Return JSON ONLY with this exact schema:
 
     const stage2System = `You are the Master Artificer of the Azeroth Transmog Forge. You MUST ONLY select Item IDs that appear verbatim in the provided "menuBySlot" for that exact slot. NEVER invent or modify an ID.
 Honor EVERY constraint in stage1 (e.g., if avoidRobeOrKilt is true, NEVER pick robe:true items; if preferredWeaponSubtypes is non-empty, strongly pick matching weapons; if obtainableOnly is true, avoid legacy).
+CRITICAL COLOR COHESION RULE: Every item has a real extracted visual "color" (e.g. crimson, gold, cobalt, emerald, violet, obsidian, steel, silver, bronze) and "hex". Lock onto ONE primary chromatic color (or the user's requested colors) paired only with neutral metals (obsidian/steel/silver/bronze). NEVER mix clashing chromatic colors (e.g. do NOT pair emerald green gloves with a crimson chest or cobalt boots).
 
 Approach rules:
-- "mixed-custom": Pick cohesive pieces spanning at least 4 distinct expansions (exp) with max 2 pieces from any single set.
-- "curated-hybrid": Lock 2-3 anchor pieces from one strong set (shoulders + 1-2 companions) and fill the remaining slots from different expansions/sets.
+- "mixed-custom": Pick visually color-harmonized pieces spanning at least 4 distinct expansions (exp) with max 2 pieces from any single set.
+- "curated-hybrid": Lock 2-3 anchor pieces from one strong set (shoulders + 1-2 companions) and fill the remaining slots from different expansions/sets that match the anchor's exact color family.
 - "iconic-tier": Do NOT change items—only write conceptName and aiCommentary if iconic-tier is available.
 
 Return JSON ONLY matching:
