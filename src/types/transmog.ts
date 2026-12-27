@@ -1,0 +1,241 @@
+export type ArmorType = 'Cloth' | 'Leather' | 'Mail' | 'Plate' | 'Cosmetic';
+
+export type EquipSlot =
+  | 'head'
+  | 'shoulder'
+  | 'back'
+  | 'chest'
+  | 'wrist'
+  | 'hands'
+  | 'waist'
+  | 'legs'
+  | 'feet'
+  | 'mainHand'
+  | 'offHand';
+
+export type WowTheme =
+  | 'lightning'
+  | 'fire'
+  | 'void'
+  | 'frost'
+  | 'light'
+  | 'fel'
+  | 'nature'
+  | 'arcane'
+  | 'iron';
+
+export type ExpansionId =
+  | 'classic'
+  | 'tbc'
+  | 'wotlk'
+  | 'cataclysm'
+  | 'mop'
+  | 'wod'
+  | 'legion'
+  | 'bfa'
+  | 'shadowlands'
+  | 'dragonflight'
+  | 'tww'
+  | 'midnight';
+
+export type AvailabilityCategory = 'obtainable' | 'seasonal' | 'legacy';
+
+export type ApproachType = 'mixed-custom' | 'curated-hybrid' | 'iconic-tier';
+
+export type CharacterAnimation = 'idle' | 'cast' | 'combat' | 'turntable';
+
+export type CameraPreset = 'full' | 'shoulders' | 'weapons' | 'rear';
+
+export type ShoulderGeometryStyle =
+  | 'storm-spires'
+  | 'floating-orbs'
+  | 'anvil-plates'
+  | 'wing-crests'
+  | 'void-mantle'
+  | 'crusader-pauldrons'
+  | 'primal-horns'
+  | 'crystal-nexi';
+
+export type HelmGeometryStyle =
+  | 'storm-crown'
+  | 'horned-greathelm'
+  | 'hooded-cowl'
+  | 'halo-casque'
+  | 'primal-visage'
+  | 'open-circlet';
+
+export type WeaponGeometryStyle =
+  | 'fist-claw'
+  | 'storm-staff'
+  | 'warhammer'
+  | 'greatsword'
+  | 'runeblade'
+  | 'dagger'
+  | 'warglaive'
+  | 'bow';
+
+export type OffHandGeometryStyle =
+  | 'storm-ward'
+  | 'tower-shield'
+  | 'tome'
+  | 'floating-orb'
+  | 'none';
+
+export interface RaceInfo {
+  id: number; // Official Blizzard Race ID (e.g., 34 = Dark Iron Dwarf)
+  name: string;
+  aliases: string[];
+  faction: 'Alliance' | 'Horde' | 'Neutral';
+  bodyProfile: {
+    height: number;       // Relative vertical scale
+    shoulderWidth: number;
+    torsoWidth: number;
+    skinColor: string;
+    eyeGlow: string;
+    hairColor: string;
+    hasBeard: boolean;
+    hasHorns?: boolean;
+    hasTusks?: boolean;
+    earStyle?: 'normal' | 'elf' | 'vulpera' | 'none';
+  };
+}
+
+export interface ClassInfo {
+  id: number; // Official Blizzard Class ID (1=Warrior .. 13=Evoker)
+  name: string;
+  armorType: ArmorType;
+  classColor: string;
+  defaultWeaponMode: 'mh-oh' | '2h' | 'dual' | 'ranged';
+  specs: {
+    name: string;
+    aliases: string[];
+    defaultThemes: WowTheme[];
+    weaponMode: 'mh-oh' | '2h' | 'dual' | 'ranged';
+  }[];
+}
+
+export interface ExpansionMeta {
+  id: ExpansionId;
+  name: string;
+  shortName: string;
+  year: number;
+  baseFidelityScore: number; // 0-100 polygon & texture pixel density baseline
+  fidelityTier: 'Ultra HD (Modern)' | 'High Poly (Legion+)' | 'Mid Poly (WoD/MoP)' | 'Legacy Low-Poly';
+}
+
+export interface ItemSourceMeta {
+  category: AvailabilityCategory;
+  sourceLabel: string;        // e.g., "Tomb of Sargeras (Mythic)"
+  encounterOrVendor: string;  // e.g., "Maiden of Vigilance" or "Provisioner Stoutforge"
+  difficulty?: string;        // e.g., "Mythic", "Heroic", "Normal", "Gladiator", "Elite PvP"
+  dropRate?: string;          // e.g., "~14% drop" or "12 Marks of Honor"
+  seasonNote?: string;        // Extra context for Trading Post, Timewalking, Legacy/Unobtainable
+}
+
+export interface TransmogItem {
+  id: number;                 // Verified Blizzard Item ID
+  bonusId?: number;           // Optional Wowhead difficulty/recolor bonus ID (e.g., 3563 = ToS Mythic)
+  name: string;
+  slot: EquipSlot;
+  armorType: ArmorType;
+  classRestriction?: number[]; // Optional Blizzard class IDs (empty = any of armorType)
+  raceRestriction?: number[];  // Optional Blizzard race IDs (e.g., [34] for Dark Iron Heritage)
+  factionRestriction?: 'Alliance' | 'Horde';
+  expansion: ExpansionId;
+  setId?: string;             // Links pieces belonging to the same tier/ensemble
+  setName?: string;
+  themes: WowTheme[];
+  fidelityScore: number;      // 1-100 polygon count & pixel density score
+  isLowPolyWarning?: boolean;
+  lowPolyNote?: string;
+  source: ItemSourceMeta;
+  modernAlternativeId?: number; // If legacy/unobtainable or low-poly, points to active modern high-poly swap
+  visual: {
+    primaryHex: string;
+    secondaryHex: string;
+    emissiveHex: string;
+    metalness: number;
+    roughness: number;
+    shoulderStyle?: ShoulderGeometryStyle;
+    helmStyle?: HelmGeometryStyle;
+    weaponStyle?: WeaponGeometryStyle;
+    offHandStyle?: OffHandGeometryStyle;
+    isRobe?: boolean;
+    hasAnimatedFx?: boolean;
+    fxDescription?: string;
+  };
+  tags: string[];
+}
+
+export interface IconicTierDefinition {
+  id: string;
+  name: string;
+  subtitle: string;
+  classId: number;
+  armorType: ArmorType;
+  themes: WowTheme[];
+  expansion: ExpansionId;
+  itemIds: Partial<Record<EquipSlot, number>>;
+  availability: AvailabilityCategory;
+  historicalNotes: string;
+  whyUndeniable: string;
+  ensembleItemId?: number;
+}
+
+export interface ParsedPrompt {
+  rawPrompt: string;
+  race: RaceInfo;
+  gender: 0 | 1; // 0 = Male (Body 1), 1 = Female (Body 2)
+  wowClass: ClassInfo;
+  specName: string;
+  primaryTheme: WowTheme;
+  secondaryTheme?: WowTheme;
+  styleDescriptors: string[];
+  detectedSignals: string[];
+  includeLegacyIfEarned: boolean;
+}
+
+export interface SlotAssignment {
+  slot: EquipSlot;
+  item: TransmogItem;
+  rationale: string;
+  isAnchorPiece?: boolean;
+  isSubstitutedFromLegacy?: boolean;
+  originalLegacyItem?: TransmogItem;
+  alternatives: TransmogItem[];
+}
+
+export interface TransmogApproach {
+  id: ApproachType;
+  badge: string;
+  title: string;
+  conceptName: string;
+  summary: string;
+  designPhilosophy: string;
+  available: boolean;          // For Approach 3: false when no undeniable iconic tier exists
+  unavailableReason?: string;
+  anchorSetName?: string;
+  historicalEnsembleNote?: string;
+  slots: Record<EquipSlot, SlotAssignment>;
+  metrics: {
+    averageFidelity: number;
+    modernPolyPercent: number; // % of pieces Legion+ (>=82 fidelity)
+    uniqueExpansions: ExpansionId[];
+    uniqueSourcesCount: number;
+    obtainableNowCount: number;
+    seasonalCount: number;
+    legacyCount: number;
+    lowPolyFlagCount: number;
+  };
+  wowheadUrl: string;
+  wowheadParamsDisplay: string;
+  ingameOutfitMacro: string;
+  aiCommentary?: string;
+}
+
+export interface ForgeResult {
+  parsed: ParsedPrompt;
+  approaches: TransmogApproach[];
+  generatedAt: string;
+  engineMode: 'grounded-local' | 'gemini-enhanced';
+}

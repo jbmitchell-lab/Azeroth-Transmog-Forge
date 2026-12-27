@@ -1,0 +1,312 @@
+import {
+  AlertTriangle,
+  ArrowRightLeft,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  ExternalLink,
+  History,
+  Info,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
+import { getItemById } from '../data/itemCatalog';
+import { EXPANSION_META, SLOT_ORDER } from '../data/wowMetadata';
+import { buildWowheadItemUrl } from '../engine/wowheadUrl';
+import type {
+  AvailabilityCategory,
+  EquipSlot,
+  TransmogApproach,
+  TransmogItem,
+} from '../types/transmog';
+
+interface OutfitInspectorProps {
+  approach: TransmogApproach;
+  selectedSlot: EquipSlot | null;
+  onSelectSlot: (slot: EquipSlot | null) => void;
+  onSwapSlotItem: (slot: EquipSlot, newItem: TransmogItem) => void;
+  hideHead: boolean;
+  hideBack: boolean;
+}
+
+function AvailabilityBadge({ category }: { category: AvailabilityCategory }) {
+  if (category === 'obtainable') {
+    return (
+      <span className="avail-pill avail-pill--obtainable">
+        <ShieldCheck size={12} />
+        Obtainable Now
+      </span>
+    );
+  }
+  if (category === 'seasonal') {
+    return (
+      <span className="avail-pill avail-pill--seasonal">
+        <Clock size={12} />
+        Seasonal / Limited
+      </span>
+    );
+  }
+  return (
+    <span className="avail-pill avail-pill--legacy">
+      <History size={12} />
+      Legacy / Unobtainable
+    </span>
+  );
+}
+
+export function OutfitInspector({
+  approach,
+  selectedSlot,
+  onSelectSlot,
+  onSwapSlotItem,
+  hideHead,
+  hideBack,
+}: OutfitInspectorProps) {
+  return (
+    <section className="inspector-shell" aria-label="Armor and Weapon Slot Ledger">
+      {/* Concept Summary Banner */}
+      <div className="concept-banner">
+        <div className="concept-banner__head">
+          <div>
+            <span className="panel-eyebrow">{approach.badge}</span>
+            <h2 className="concept-banner__title">{approach.conceptName}</h2>
+          </div>
+          {approach.anchorSetName && (
+            <span className="anchor-callout">
+              Anchor: <strong>{approach.anchorSetName}</strong>
+            </span>
+          )}
+        </div>
+
+        <p className="concept-banner__summary">{approach.summary}</p>
+        <p className="concept-banner__philosophy">{approach.designPhilosophy}</p>
+
+        {approach.historicalEnsembleNote && (
+          <div className="ensemble-note">
+            <Info size={15} />
+            <div>
+              <strong>Unified Full-Tier / Historical Ensemble Note:</strong>{' '}
+              {approach.historicalEnsembleNote}
+            </div>
+          </div>
+        )}
+
+        {approach.aiCommentary && (
+          <div className="ai-commentary">
+            <Sparkles size={15} />
+            <div>
+              <strong>Gemini Artificer Critique:</strong> {approach.aiCommentary}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Slot-by-Slot Item Ledger */}
+      <div className="ledger-list">
+        {SLOT_ORDER.map((meta) => {
+          const assignment = approach.slots[meta.slot];
+          if (!assignment) return null;
+
+          const item = assignment.item;
+          const expMeta = EXPANSION_META[item.expansion];
+          const isHidden =
+            (meta.slot === 'head' && hideHead) || (meta.slot === 'back' && hideBack);
+          const isExpanded = selectedSlot === meta.slot;
+          const modernSwap = item.modernAlternativeId
+            ? getItemById(item.modernAlternativeId)
+            : undefined;
+
+          return (
+            <article
+              key={meta.slot}
+              id={`slot-row-${meta.slot}`}
+              className={`slot-row ${isExpanded ? 'slot-row--selected' : ''} ${
+                isHidden ? 'slot-row--hidden' : ''
+              }`}
+            >
+              <div
+                className="slot-row__main"
+                onClick={() => onSelectSlot(isExpanded ? null : meta.slot)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectSlot(isExpanded ? null : meta.slot);
+                  }
+                }}
+              >
+                {/* Swatch + Slot Meta */}
+                <div className="slot-row__left">
+                  <div
+                    className="item-swatch"
+                    style={{
+                      background: `linear-gradient(135deg, ${item.visual.primaryHex} 45%, ${item.visual.secondaryHex} 100%)`,
+                      boxShadow: `inset 0 0 0 1px rgba(255,255,255,0.14)`,
+                    }}
+                  >
+                    <span
+                      className="item-swatch__core"
+                      style={{ backgroundColor: item.visual.emissiveHex }}
+                    />
+                  </div>
+
+                  <div className="slot-row__identity">
+                    <div className="slot-row__meta-line">
+                      <span className="slot-label">{meta.label}</span>
+                      <span className="era-tag">{expMeta.shortName}</span>
+                      {assignment.isAnchorPiece && (
+                        <span className="anchor-tag">Anchor Piece</span>
+                      )}
+                      {isHidden && <span className="hidden-tag">Hidden in Preview</span>}
+                    </div>
+
+                    <div className="slot-row__item-line">
+                      <a
+                        href={buildWowheadItemUrl(item.id, item.bonusId)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="item-link"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <span>{item.name}</span>
+                        <ExternalLink size={12} />
+                      </a>
+                      <code className="item-id-code">
+                        #{item.id}
+                        {item.bonusId ? `:b${item.bonusId}` : ''}
+                      </code>
+                    </div>
+
+                    <div className="slot-row__source-line">
+                      <span>
+                        {item.source.sourceLabel} — <strong>{item.source.encounterOrVendor}</strong>
+                      </span>
+                      {item.source.difficulty && (
+                        <span className="source-sep">· {item.source.difficulty}</span>
+                      )}
+                      {item.source.dropRate && (
+                        <span className="source-sep">· {item.source.dropRate}</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right-side Fidelity & Availability Column */}
+                <div className="slot-row__right">
+                  <AvailabilityBadge category={item.source.category} />
+
+                  <div
+                    className={`fidelity-meter ${
+                      item.isLowPolyWarning ? 'fidelity-meter--warn' : ''
+                    }`}
+                    title={`Model Fidelity & Pixel Density: ${item.fidelityScore}/100 (${expMeta.fidelityTier})`}
+                  >
+                    <div className="fidelity-meter__head">
+                      <span>{expMeta.fidelityTier.split(' ')[0]}</span>
+                      <strong>{item.fidelityScore}</strong>
+                    </div>
+                    <div className="fidelity-meter__track">
+                      <div
+                        className="fidelity-meter__fill"
+                        style={{ width: `${item.fidelityScore}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <span className="expand-chevron" aria-hidden="true">
+                    {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                  </span>
+                </div>
+              </div>
+
+              {/* Legacy / Low-Poly Inline Warning Banner with 1-Click Modern Swap */}
+              {(item.source.category === 'legacy' || item.isLowPolyWarning) && (
+                <div className="slot-alert">
+                  <div className="slot-alert__copy">
+                    <AlertTriangle size={14} />
+                    <span>
+                      {item.isLowPolyWarning
+                        ? item.lowPolyNote
+                        : item.source.seasonNote ??
+                          'Retired / Legacy item—assumed earned when current.'}
+                    </span>
+                  </div>
+                  {modernSwap && (
+                    <button
+                      type="button"
+                      className="btn-swap-modern"
+                      onClick={() => onSwapSlotItem(meta.slot, modernSwap)}
+                    >
+                      <ArrowRightLeft size={13} />
+                      <span>Swap to Modern HD: {modernSwap.name}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Expanded Slot Inspector & Verified Alternatives Drawer */}
+              {isExpanded && (
+                <div className="slot-drawer">
+                  <div className="slot-drawer__rationale">
+                    <strong>Artificer Rationale:</strong> {assignment.rationale}
+                    {item.visual.fxDescription && (
+                      <span className="fx-note"> · Visual FX: {item.visual.fxDescription}</span>
+                    )}
+                    {item.source.seasonNote && item.source.category === 'seasonal' && (
+                      <span className="fx-note"> · Seasonal Note: {item.source.seasonNote}</span>
+                    )}
+                  </div>
+
+                  {assignment.alternatives.length > 0 && (
+                    <div className="alt-section">
+                      <span className="alt-section__title">
+                        Verified Slot Alternatives (Click to Swap Live in 3D &amp; Wowhead URL)
+                      </span>
+                      <div className="alt-grid">
+                        {assignment.alternatives.map((alt) => {
+                          const altExp = EXPANSION_META[alt.expansion];
+                          return (
+                            <button
+                              key={alt.id}
+                              type="button"
+                              className="alt-item-btn"
+                              onClick={() => onSwapSlotItem(meta.slot, alt)}
+                            >
+                              <div className="alt-item-btn__top">
+                                <span
+                                  className="alt-dot"
+                                  style={{ backgroundColor: alt.visual.emissiveHex }}
+                                />
+                                <span className="alt-item-btn__name">{alt.name}</span>
+                                <span className="alt-item-btn__score">{alt.fidelityScore}</span>
+                              </div>
+                              <div className="alt-item-btn__meta">
+                                <span>
+                                  {altExp.shortName} · {alt.source.sourceLabel}
+                                </span>
+                                <span className={`alt-cat alt-cat--${alt.source.category}`}>
+                                  {alt.isLowPolyWarning
+                                    ? 'Low-Poly'
+                                    : alt.source.category === 'obtainable'
+                                      ? 'Obtainable'
+                                      : alt.source.category === 'seasonal'
+                                        ? 'Seasonal'
+                                        : 'Legacy'}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
