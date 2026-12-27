@@ -37,7 +37,6 @@ import type {
   ResolvedCharacterProfile,
   TransmogItem,
   WowRegion,
-  WowTheme,
 } from './types/transmog';
 
 const INITIAL_BOOTSTRAP_PROMPT =
@@ -96,7 +95,7 @@ export function App() {
   }, [forgeResult, activeApproachId]);
 
   useEffect(() => {
-    const pal = THEME_PALETTES[forgeResult.parsed.primaryTheme];
+    const pal = THEME_PALETTES[forgeResult.parsed.primaryTheme ?? 'iron'];
     document.documentElement.style.setProperty('--theme-accent', pal.accentHex);
   }, [forgeResult.parsed.primaryTheme]);
 
@@ -155,7 +154,6 @@ export function App() {
         fallbackRaceId: prevParsed.race.id,
         fallbackGender: prevParsed.gender,
         fallbackClassId: prevParsed.wowClass.id,
-        fallbackTheme: prevParsed.primaryTheme,
         ...overrides,
       };
       const parsed = parseTransmogPrompt(text, mergedOverrides, resolvedProfile);
@@ -459,7 +457,6 @@ export function App() {
           onOverrideRace={(raceId) => handleOverride({ raceId })}
           onOverrideGender={(gender) => handleOverride({ gender })}
           onOverrideClass={(classId) => handleOverride({ classId })}
-          onOverrideTheme={(primaryTheme: WowTheme) => handleOverride({ primaryTheme })}
           onToggleLegacy={(includeLegacyIfEarned) =>
             handleOverride({ includeLegacyIfEarned })
           }

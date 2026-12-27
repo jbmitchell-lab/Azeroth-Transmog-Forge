@@ -262,7 +262,7 @@ export interface ParsedPrompt {
   gender: 0 | 1; // 0 = Male (Body 1), 1 = Female (Body 2)
   wowClass: ClassInfo;
   specName: string;
-  primaryTheme: WowTheme;
+  primaryTheme?: WowTheme;
   secondaryTheme?: WowTheme;
   styleDescriptors: string[];
   detectedSignals: string[];

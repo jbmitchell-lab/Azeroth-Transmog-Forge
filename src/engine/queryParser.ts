@@ -336,7 +336,7 @@ function mapWeaponWordToSubtypes(word: string): string[] {
 function extractPromptConstraints(
   cleanedPrompt: string,
   lower: string,
-  primaryTheme: WowTheme,
+  primaryTheme: WowTheme | undefined,
   race: RaceInfo,
   wowClass: ClassInfo,
   specName: string
@@ -507,11 +507,12 @@ function extractPromptConstraints(
   if (extraTokens.length > 0) briefParts.push(`keywords: ${extraTokens.slice(0, 6).join(', ')}`);
   if (obtainableOnly) briefParts.push('strictly farmable pieces only');
 
+  const themePrefix = primaryTheme ? `${THEME_PALETTES[primaryTheme].label.toLowerCase()} ` : '';
   const creativeBrief =
     briefParts.length > 0
-      ? `Targeting a ${THEME_PALETTES[primaryTheme].label.toLowerCase()} ${race.name} ${specName} ${wowClass.name} look featuring ${briefParts.join(', ')}.`
+      ? `Targeting a ${themePrefix}${race.name} ${specName} ${wowClass.name} look featuring ${briefParts.join(', ')}.`
       : cleanedPrompt.length > 3
-        ? `Synthesizing ${THEME_PALETTES[primaryTheme].label.toLowerCase()} builds for ${race.name} ${specName} ${wowClass.name} from "${cleanedPrompt.slice(0, 80)}".`
+        ? `Synthesizing ${themePrefix}builds for ${race.name} ${specName} ${wowClass.name} from "${cleanedPrompt.slice(0, 80)}".`
         : undefined;
 
   return {
@@ -727,16 +728,17 @@ export function parseTransmogPrompt(
     (a, b) => b[1] - a[1]
   );
 
-  const primaryTheme: WowTheme =
+  const primaryTheme: WowTheme | undefined =
     overrides?.primaryTheme ??
-    (explicitThemeHits === 0 && overrides?.fallbackTheme
-      ? overrides.fallbackTheme
-      : sortedThemes[0][0]);
-  const secondaryTheme: WowTheme | undefined = sortedThemes.find(
-    ([t, s]) => t !== primaryTheme && s >= 1.2
-  )?.[0];
+    (explicitThemeHits > 0 ? sortedThemes[0][0] : undefined);
+  const secondaryTheme: WowTheme | undefined =
+    primaryTheme && explicitThemeHits > 1
+      ? sortedThemes.find(([t, s]) => t !== primaryTheme && s >= 2.0)?.[0]
+      : undefined;
 
-  detectedSignals.push(`Theme: ${THEME_PALETTES[primaryTheme].label}`);
+  if (primaryTheme) {
+    detectedSignals.push(`Theme: ${THEME_PALETTES[primaryTheme].label}`);
+  }
   if (secondaryTheme) {
     detectedSignals.push(`Sub-Theme: ${THEME_PALETTES[secondaryTheme].label}`);
   }

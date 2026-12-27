@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Database, Search, ShieldCheck, X } from 'lucide-react';
-import { EXPANSION_META, THEME_PALETTES } from '../data/wowMetadata';
+import { EXPANSION_META } from '../data/wowMetadata';
 import { getDatabaseItemsForSlot } from '../engine/forgeEngine';
 import type { EquipSlot, ExpansionId, ParsedPrompt, TransmogItem } from '../types/transmog';
 
@@ -15,6 +15,20 @@ interface SlotDatabasePickerProps {
 
 const PAGE_SIZE = 60;
 
+const COLOR_FAMILIES = [
+  'bronze',
+  'crimson',
+  'cobalt',
+  'gold',
+  'flame',
+  'violet',
+  'teal',
+  'emerald',
+  'obsidian',
+  'steel',
+  'silver',
+];
+
 export function SlotDatabasePicker({
   slot,
   slotLabel,
@@ -24,7 +38,7 @@ export function SlotDatabasePicker({
   onClose,
 }: SlotDatabasePickerProps) {
   const [query, setQuery] = useState('');
-  const [themeOnly, setThemeOnly] = useState(false);
+  const [colorFilter, setColorFilter] = useState<string>('all');
   const [obtainableOnly, setObtainableOnly] = useState(false);
   const [expansionFilter, setExpansionFilter] = useState<ExpansionId | 'all'>('all');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -45,16 +59,16 @@ export function SlotDatabasePicker({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allCompatible.filter((item) => {
-      if (themeOnly && !item.themes.includes(parsed.primaryTheme)) return false;
+      if (colorFilter !== 'all' && item.visual.colorFamily !== colorFilter) return false;
       if (obtainableOnly && item.source.category === 'legacy') return false;
       if (expansionFilter !== 'all' && item.expansion !== expansionFilter) return false;
       if (q) {
-        const hay = `${item.name} ${item.setName ?? ''} ${item.source.sourceLabel} ${item.weaponSubtype ?? ''} ${item.tags.join(' ')} ${item.id}`.toLowerCase();
+        const hay = `${item.name} ${item.setName ?? ''} ${item.source.sourceLabel} ${item.weaponSubtype ?? ''} ${item.visual.colorFamily ?? ''} ${item.tags.join(' ')} ${item.id}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [allCompatible, query, themeOnly, obtainableOnly, expansionFilter, parsed.primaryTheme]);
+  }, [allCompatible, query, colorFilter, obtainableOnly, expansionFilter]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -65,7 +79,6 @@ export function SlotDatabasePicker({
   }, [onClose]);
 
   const visibleItems = filtered.slice(0, visibleCount);
-  const themeLabel = THEME_PALETTES[parsed.primaryTheme].label;
 
   return (
     <div
@@ -85,7 +98,7 @@ export function SlotDatabasePicker({
               <h3>Browse {slotLabel} Database</h3>
               <p>
                 Showing {filtered.length} of {allCompatible.length} verified Blizzard DB2{' '}
-                {parsed.wowClass.armorType} / {parsed.wowClass.name} items · sorted by prompt fit
+                {parsed.wowClass.armorType} / {parsed.wowClass.name} items · sorted by prompt &amp; 3D color fit
               </p>
             </div>
           </div>
@@ -110,22 +123,28 @@ export function SlotDatabasePicker({
                 setQuery(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              placeholder={`Search ${slotLabel.toLowerCase()} by name, set, source, weapon type, or Item ID…`}
+              placeholder={`Search ${slotLabel.toLowerCase()} by name, color, set, source, weapon type, or Item ID…`}
               autoFocus
             />
           </div>
 
           <div className="db-picker-filters">
-            <button
-              type="button"
-              className={`db-filter-pill ${themeOnly ? 'db-filter-pill--active' : ''}`}
-              onClick={() => {
-                setThemeOnly((v) => !v);
+            <select
+              className="db-exp-select"
+              value={colorFilter}
+              onChange={(e) => {
+                setColorFilter(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
+              aria-label="Filter by 3D Armor Color"
             >
-              {themeLabel} Theme Only
-            </button>
+              <option value="all">All 3D Colors</option>
+              {COLOR_FAMILIES.map((cf) => (
+                <option key={cf} value={cf}>
+                  {cf.charAt(0).toUpperCase() + cf.slice(1)}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               className={`db-filter-pill ${obtainableOnly ? 'db-filter-pill--active' : ''}`}

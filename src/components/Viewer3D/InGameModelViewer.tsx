@@ -31,7 +31,7 @@ import type {
 interface InGameModelViewerProps {
   race: RaceInfo;
   gender: 0 | 1;
-  theme: WowTheme;
+  theme?: WowTheme;
   slots: Record<EquipSlot, SlotAssignment>;
   hideHead: boolean;
   onToggleHideHead: () => void;
@@ -102,7 +102,7 @@ export function InGameModelViewer({
   const effectiveViewMode =
     viewMode === 'current' && !hasEquippedArmoryGear ? 'base' : viewMode;
 
-  const palette = THEME_PALETTES[theme];
+  const palette = theme ? THEME_PALETTES[theme] : null;
   const chrModelId = getChrModelId(race.id, gender);
 
   // Build exact [inventoryType, displayId] pairs from verified Blizzard DB2 Display IDs
@@ -292,10 +292,12 @@ export function InGameModelViewer({
           <h2 className="sandbox-heading">{conceptTitle}</h2>
         </div>
         <div className="sandbox-header__badges">
-          <span className="meta-chip" style={{ borderColor: palette.accentHex }}>
-            <Sparkles size={13} />
-            {palette.label}
-          </span>
+          {palette && (
+            <span className="meta-chip" style={{ borderColor: palette.accentHex }}>
+              <Sparkles size={13} />
+              {palette.label}
+            </span>
+          )}
           <span className="meta-chip">
             {race.name} · {gender === 0 ? 'Male' : 'Female'}
           </span>

@@ -254,8 +254,8 @@ function computeColorHarmonyScore(
     } else {
       bonus -= 68; // Hard-penalize clashing chromatic colors (e.g. emerald when crimson requested)
     }
-  } else if (fam) {
-    // Soft theme-to-color alignment when no explicit color word was typed
+  } else if (fam && parsed.primaryTheme) {
+    // Soft theme-to-color alignment only when user explicitly mentioned an elemental theme
     const themeFams = THEME_PREFERRED_FAMILIES[parsed.primaryTheme] ?? [];
     if (themeFams.includes(fam)) {
       bonus += 16;
@@ -319,13 +319,15 @@ function scoreItem(
   // 0. Real Icon-Extracted Visual Color Harmony (stops mismatched clown-suit colors!)
   score += computeColorHarmonyScore(item, parsed, options?.anchorPalette);
 
-  // 1. Theme Alignment (Primary driver alongside prompt keywords)
-  if (item.themes[0] === parsed.primaryTheme) {
-    score += 62;
-  } else if (item.themes.includes(parsed.primaryTheme)) {
-    score += 44;
-  } else {
-    score -= 14;
+  // 1. Theme Alignment (only when user explicitly mentioned an elemental theme)
+  if (parsed.primaryTheme) {
+    if (item.themes[0] === parsed.primaryTheme) {
+      score += 62;
+    } else if (item.themes.includes(parsed.primaryTheme)) {
+      score += 44;
+    } else {
+      score -= 14;
+    }
   }
   if (parsed.secondaryTheme && item.themes.includes(parsed.secondaryTheme)) {
     score += 18;
@@ -817,13 +819,15 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
       anchorPalette = { family: chosen.visual.colorFamily, hsl: chosen.visual.paletteHsl };
     }
 
-    const themeLabel = THEME_PALETTES[parsed.primaryTheme].label;
+    const themeLabel = parsed.primaryTheme
+      ? THEME_PALETTES[parsed.primaryTheme].label
+      : 'your description';
     const colorNote = chosen.visual.colorFamily ? ` (${chosen.visual.colorFamily} palette)` : '';
     let rationale: string;
     if (chosen.raceRestriction?.includes(parsed.race.id)) {
       rationale = `Racial ${parsed.race.name} heritage accent grounding the mixed-era silhouette.`;
     } else if (slot === 'legs' && c.avoidRobeOrKilt) {
-      rationale = `Honors your no-kilt directive with high-poly ${chosen.expansion.toUpperCase()} trousers${colorNote} matching ${themeLabel.toLowerCase()} tones.`;
+      rationale = `Honors your no-kilt directive with high-poly ${chosen.expansion.toUpperCase()} trousers${colorNote} matching ${themeLabel.toLowerCase()}.`;
     } else if (
       (slot === 'mainHand' || slot === 'offHand') &&
       c.preferredWeaponSubtypes.length > 0 &&
@@ -842,12 +846,16 @@ function buildApproach1MixedCustom(parsed: ParsedPrompt): TransmogApproach {
     };
   }
 
-  const themeTitle = THEME_PALETTES[parsed.primaryTheme].label.split(' ')[0];
+  const themeTitle = parsed.primaryTheme
+    ? THEME_PALETTES[parsed.primaryTheme].label.split(' ')[0]
+    : c.colorKeywords[0]
+      ? c.colorKeywords[0].charAt(0).toUpperCase() + c.colorKeywords[0].slice(1)
+      : 'Custom';
   const conceptName = isSignatureDarkIronLightningShaman
     ? c.avoidRobeOrKilt
       ? 'Blackrock Stormcaller — Armored Vanguard'
       : 'Blackrock Stormcaller — Multi-Era Synthesis'
-    : `${parsed.race.name} ${themeTitle} Artificer`;
+    : `${parsed.race.name} ${themeTitle} ${parsed.wowClass.name}`;
 
   const baseApproach: TransmogApproach = {
     id: 'mixed-custom',
@@ -1045,9 +1053,13 @@ function buildApproach2CuratedHybrid(parsed: ParsedPrompt): TransmogApproach {
  */
 function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
   const c = parsed.constraints;
-  const matchingTiers = ICONIC_TIER_SETS.filter(
-    (tier) => tier.classId === parsed.wowClass.id && tier.themes.includes(parsed.primaryTheme)
-  );
+  const matchingTiers = parsed.primaryTheme
+    ? ICONIC_TIER_SETS.filter(
+        (tier) =>
+          tier.classId === parsed.wowClass.id &&
+          tier.themes.includes(parsed.primaryTheme!)
+      )
+    : [];
 
   const bestTier: IconicTierDefinition | undefined = matchingTiers.sort((a, b) => {
     const aExact = a.themes[0] === parsed.primaryTheme ? 1 : 0;
@@ -1064,17 +1076,19 @@ function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
   })[0];
 
   if (!bestTier) {
-    const themeLabel = THEME_PALETTES[parsed.primaryTheme].label;
+    const themeLabel = parsed.primaryTheme
+      ? THEME_PALETTES[parsed.primaryTheme].label
+      : 'your custom concept';
     return {
       id: 'iconic-tier',
       badge: 'Approach 3 · Conditional Threshold Not Met',
       title: 'Iconic Full-Tier / Ensemble',
       conceptName: 'No Undeniable Single-Tier Match',
-      summary: `Blizzard has not released a dedicated, high-polygon unified full-tier set specifically matching "${themeLabel}" for ${parsed.wowClass.name}.`,
+      summary: `No single unified full-tier set specifically matches ${themeLabel} for ${parsed.wowClass.name}.`,
       designPhilosophy:
         'Approach 3 is only unlocked when a world-class, unmistakable thematic full-tier set exists. Rather than forcing a weak recolor, use Approach 1 (Mixed-Source Custom) or Approach 2 (Curated Hybrid).',
       available: false,
-      unavailableReason: `No world-class unified ${parsed.wowClass.name} tier set strictly matches the "${themeLabel}" theme at high-poly standards. Choose Approach 1 or 2 for an authentic custom blend.`,
+      unavailableReason: `No single unified ${parsed.wowClass.name} tier set strictly matches ${themeLabel}. Choose Approach 1 or 2 for an authentic custom blend.`,
       slots: {} as Record<EquipSlot, SlotAssignment>,
       metrics: {
         averageFidelity: 0,

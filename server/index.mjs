@@ -521,8 +521,10 @@ function buildTargetedCandidatesForSlot(slot, clientCandidates, stage1, ctx) {
     .map((item) => {
       let s = (item.fidelityScore || 90) * 0.4;
       if (item._curated) s += 16;
-      if (item.themes?.[0] === stage1.primaryTheme) s += 38;
-      else if (item.themes?.includes(stage1.primaryTheme)) s += 24;
+      if (stage1.primaryTheme) {
+        if (item.themes?.[0] === stage1.primaryTheme) s += 38;
+        else if (item.themes?.includes(stage1.primaryTheme)) s += 24;
+      }
       if (stage1.secondaryTheme && item.themes?.includes(stage1.secondaryTheme)) s += 14;
 
       const isRobe = Boolean(item.visual?.isRobe || item.tags?.includes('robe-kilt'));
@@ -606,7 +608,7 @@ app.post('/api/ai/forge', async (req, res) => {
 Return JSON ONLY with this exact schema:
 {
   "creativeBrief": "2 crisp sentences capturing the exact mood, silhouette, material finish, color story, and cultural vibe requested.",
-  "primaryTheme": "one of: lightning, fire, void, frost, light, fel, nature, arcane, iron",
+  "primaryTheme": "ONLY if explicitly elemental (lightning, fire, void, frost, light, fel, nature, arcane, iron), otherwise null",
   "secondaryTheme": "one of those 9 themes or null",
   "avoidRobeOrKilt": boolean,
   "preferRobeOrKilt": boolean,

@@ -13,13 +13,12 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { CLASSES, RACES, THEME_PALETTES } from '../data/wowMetadata';
+import { CLASSES, RACES } from '../data/wowMetadata';
 import { POPULAR_REALMS } from '../data/wowRealms';
 import type {
   CharacterAnchorState,
   ParsedPrompt,
   WowRegion,
-  WowTheme,
 } from '../types/transmog';
 
 interface PromptForgeBarProps {
@@ -35,7 +34,6 @@ interface PromptForgeBarProps {
   onOverrideRace: (raceId: number) => void;
   onOverrideGender: (gender: 0 | 1) => void;
   onOverrideClass: (classId: number) => void;
-  onOverrideTheme: (theme: WowTheme) => void;
   onToggleLegacy: (include: boolean) => void;
   isEnhancingAi: boolean;
   isForging: boolean;
@@ -67,7 +65,6 @@ export function PromptForgeBar({
   onOverrideRace,
   onOverrideGender,
   onOverrideClass,
-  onOverrideTheme,
   onToggleLegacy,
   isEnhancingAi,
   isForging,
@@ -432,8 +429,7 @@ export function PromptForgeBar({
               <div className="forge-feedback__content">
                 <span className="forge-feedback__summary">
                   <strong>Forged:</strong> {parsed.race.name} {parsed.gender === 0 ? 'Male' : 'Female'}{' '}
-                  {parsed.specName} {parsed.wowClass.name} ·{' '}
-                  <strong>{THEME_PALETTES[parsed.primaryTheme].label}</strong>
+                  {parsed.specName} {parsed.wowClass.name}
                 </span>
                 <div className="forge-feedback__chips">
                   {parsed.constraints.promptKeywords.map((kw) => (
@@ -529,21 +525,6 @@ export function PromptForgeBar({
             {CLASSES.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} ({c.armorType})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="intent-field">
-          <label htmlFor="select-theme">Primary Theme</label>
-          <select
-            id="select-theme"
-            value={parsed.primaryTheme}
-            onChange={(e) => onOverrideTheme(e.target.value as WowTheme)}
-          >
-            {Object.values(THEME_PALETTES).map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
               </option>
             ))}
           </select>
