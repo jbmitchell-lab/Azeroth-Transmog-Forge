@@ -512,9 +512,21 @@ export function getDatabaseItemsForSlot(
   parsed: ParsedPrompt
 ): TransmogItem[] {
   const catalog = getFullCatalog();
-  const compatible = catalog.filter(
-    (item) => item.slot === slot && isItemCompatible(item, parsed)
-  );
+  const canDualWield = [1, 4, 6, 7, 10, 12].includes(parsed.wowClass.id);
+  const compatible = catalog.filter((item) => {
+    if (!isItemCompatible(item, parsed)) return false;
+    if (item.slot === slot) return true;
+    // Allow dual-wielding classes to pick any compatible 1H weapon in the Off-Hand slot too
+    if (
+      slot === 'offHand' &&
+      canDualWield &&
+      item.slot === 'mainHand' &&
+      !isTwoHandedWeapon(item)
+    ) {
+      return true;
+    }
+    return false;
+  });
   return compatible.sort(
     (a, b) =>
       scoreItem(b, parsed, { allowLegacy: true }) -

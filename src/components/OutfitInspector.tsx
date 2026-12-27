@@ -226,7 +226,69 @@ export function OutfitInspector({
       <div className="ledger-list">
         {SLOT_ORDER.map((meta) => {
           const assignment = approach.slots[meta.slot];
-          if (!assignment) return null;
+          if (!assignment) {
+            if (meta.slot !== 'offHand') return null;
+            return (
+              <article
+                key={meta.slot}
+                id={`slot-row-${meta.slot}`}
+                className="slot-row slot-row--empty"
+              >
+                <div
+                  className="slot-row__main"
+                  onClick={() =>
+                    setPickerSlot({
+                      slot: meta.slot,
+                      label: meta.label,
+                      currentItemId: -1,
+                    })
+                  }
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setPickerSlot({
+                        slot: meta.slot,
+                        label: meta.label,
+                        currentItemId: -1,
+                      });
+                    }
+                  }}
+                >
+                  <div className="slot-row__left">
+                    <div className="item-swatch" style={{ background: '#171b26', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.12)' }} />
+                    <div className="slot-row__identity">
+                      <div className="slot-row__meta-line">
+                        <span className="slot-label">{meta.label}</span>
+                        <span className="era-tag">Empty</span>
+                      </div>
+                      <div className="slot-row__source-line">
+                        <span>No off-hand or shield equipped — click to choose a shield, off-hand, or 1H weapon from the database.</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="slot-row__right">
+                    <button
+                      type="button"
+                      className="btn-browse-db"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPickerSlot({
+                          slot: meta.slot,
+                          label: meta.label,
+                          currentItemId: -1,
+                        });
+                      }}
+                    >
+                      <Database size={13} />
+                      <span>Browse DB</span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          }
 
           const item = assignment.item;
           const expMeta = EXPANSION_META[item.expansion];

@@ -380,24 +380,25 @@ export function App() {
         const nextApproaches = prev.approaches.map((app) => {
           if (app.id !== activeApproach.id) return app;
           const prevSlot = app.slots[slot];
-          if (!prevSlot) return app;
 
-          const prevItem = prevSlot.item;
-          const nextAlts = [
-            prevItem,
-            ...prevSlot.alternatives.filter((a) => a.id !== newItem.id),
-          ].slice(0, 6);
+          const prevItem = prevSlot?.item;
+          const nextAlts = prevSlot && prevItem
+            ? [
+                prevItem,
+                ...prevSlot.alternatives.filter((a) => a.id !== newItem.id),
+              ].slice(0, 6)
+            : [];
 
           const updatedSlots = {
             ...app.slots,
             [slot]: {
-              ...prevSlot,
+              slot,
               item: newItem,
               isAnchorPiece: false,
               rationale:
-                prevItem.source.category === 'legacy' || prevItem.isLowPolyWarning
+                prevItem && (prevItem.source.category === 'legacy' || prevItem.isLowPolyWarning)
                   ? `Swapped from ${prevItem.name} to active modern high-poly alternative (${newItem.fidelityScore}/100 fidelity).`
-                  : `Custom slot override selected from ${newItem.source.sourceLabel} (${newItem.fidelityScore}/100 fidelity).`,
+                  : `Selected from ${newItem.source.sourceLabel} (${newItem.fidelityScore}/100 fidelity).`,
               alternatives: nextAlts,
             },
           };
@@ -406,14 +407,15 @@ export function App() {
             { ...app, slots: updatedSlots },
             prev.parsed,
             hideHead,
-            hideBack
+            hideBack,
+            hiddenSlots
           );
         });
 
         return { ...prev, approaches: nextApproaches };
       });
     },
-    [activeApproach.id, hideHead, hideBack]
+    [activeApproach.id, hideHead, hideBack, hiddenSlots]
   );
 
   const handleSaveGeminiKey = (newKey: string) => {
