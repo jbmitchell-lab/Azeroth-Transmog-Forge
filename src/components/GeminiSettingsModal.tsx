@@ -54,7 +54,7 @@ export function GeminiSettingsModal({
 
         <p className="modal-copy">
           <strong>With a Gemini API key (Two-Stage AI Director):</strong> Live{' '}
-          <code>gemini-2.5-flash</code> reads nuanced lore, mood, and silhouette descriptions that
+          <code>gemini-3.5-flash-lite</code> reads nuanced lore, mood, and silhouette descriptions that
           keyword rules miss, then <strong>actively selects real verified Blizzard Item IDs</strong>{' '}
           from our DB2 catalog across all 11 slots and explains how the pieces work together.
         </p>

@@ -439,7 +439,8 @@ app.get('/api/wowhead/tooltip/:itemId', async (req, res) => {
 //    Stage 2: Grounded item curation choosing verified Blizzard DB2 Item IDs
 // =========================================================================
 async function callGeminiJson(apiKey, systemInstruction, userPayload, temperature = 0.45) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+  const modelId = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(
     apiKey
   )}`;
   const resp = await fetch(url, {
