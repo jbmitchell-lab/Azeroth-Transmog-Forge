@@ -22,6 +22,7 @@ import {
 } from '../engine/armoryClient';
 import type {
   CharacterAnchorState,
+  CharacterPosture,
   ParsedPrompt,
   WowRegion,
 } from '../types/transmog';
@@ -31,6 +32,8 @@ interface PromptForgeBarProps {
   onPromptChange: (value: string) => void;
   onSubmitPrompt: (promptText: string) => void;
   parsed: ParsedPrompt;
+  posture: CharacterPosture;
+  onOverridePosture: (posture: CharacterPosture) => void;
   characterAnchor: CharacterAnchorState;
   onImportCharacter: (name: string, realm: string, region: WowRegion) => void;
   onChangeAnchorRegion: (region: WowRegion) => void;
@@ -62,6 +65,8 @@ export function PromptForgeBar({
   onPromptChange,
   onSubmitPrompt,
   parsed,
+  posture,
+  onOverridePosture,
   characterAnchor,
   onImportCharacter,
   onChangeAnchorRegion,
@@ -340,7 +345,10 @@ export function PromptForgeBar({
                         rel="noopener noreferrer"
                         className="character-anchor__link"
                       >
-                        Raider.IO <ExternalLink size={11} />
+                        {characterAnchor.profile.provider === 'blizzard-api'
+                          ? 'Blizzard Armory'
+                          : 'Raider.IO'}{' '}
+                        <ExternalLink size={11} />
                       </a>
                     )}
                   </div>
@@ -367,6 +375,20 @@ export function PromptForgeBar({
                       </span>
                     )}
                   </div>
+
+                  {characterAnchor.profile.blizzardNote && (
+                    <div className="character-anchor__bnet-note">
+                      <AlertCircle size={12} />
+                      <span>{characterAnchor.profile.blizzardNote}</span>
+                      <button
+                        type="button"
+                        className="bnet-note-btn"
+                        onClick={onOpenAiSettings}
+                      >
+                        Configure Blizzard API
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -567,6 +589,20 @@ export function PromptForgeBar({
             <option value={1}>Female · Body 2 (gender=1)</option>
           </select>
         </div>
+
+        {parsed.gender === 0 && (parsed.race.id === 2 || parsed.race.id === 36) && (
+          <div className="intent-field">
+            <label htmlFor="select-posture">Posture</label>
+            <select
+              id="select-posture"
+              value={posture}
+              onChange={(e) => onOverridePosture(e.target.value as CharacterPosture)}
+            >
+              <option value="upright">Upright (Straight Back)</option>
+              <option value="hunched">Hunched (Classic Orc)</option>
+            </select>
+          </div>
+        )}
 
         <div className="intent-field">
           <label htmlFor="select-class">Class &amp; Armor</label>

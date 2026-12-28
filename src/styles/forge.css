@@ -2673,3 +2673,85 @@ body::after {
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   margin: 14px 0;
 }
+
+/* Official Blizzard Armory Render stage */
+.armory-render-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 440px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, rgba(212, 168, 79, 0.14), rgba(10, 12, 16, 0.96) 72%);
+  overflow: hidden;
+}
+
+.armory-render-stage__img {
+  max-width: 100%;
+  max-height: 520px;
+  object-fit: contain;
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.72));
+}
+
+/* Blizzard API diagnostic note inside character banner */
+.character-anchor__bnet-note {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: #f4d38c;
+  background: rgba(212, 168, 79, 0.08);
+  border: 1px solid rgba(212, 168, 79, 0.25);
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+
+.bnet-note-btn {
+  margin-left: auto;
+  padding: 3px 9px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--gold-bright, #f4d38c);
+  background: rgba(212, 168, 79, 0.14);
+  border: 1px solid rgba(212, 168, 79, 0.4);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.bnet-note-btn:hover {
+  background: rgba(212, 168, 79, 0.24);
+}
+
+/* Concept-First Art Direction Brief card */
+.art-brief-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(18, 22, 30, 0.78);
+  border: 1px solid rgba(212, 168, 79, 0.26);
+  font-size: 0.78rem;
+  color: var(--text-secondary, #cbd5e1);
+}
+
+.art-brief-card__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold-bright, #f4d38c);
+  margin-bottom: 6px;
+}
+
+.art-brief-card__grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 6px;
+}
+
+.art-brief-card__line {
+  margin: 3px 0 0;
+  line-height: 1.4;
+}

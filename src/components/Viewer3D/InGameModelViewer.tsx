@@ -21,6 +21,7 @@ import {
   type ZamModelViewerInstance,
 } from '../../engine/wowheadRuntime';
 import type {
+  CharacterPosture,
   EquipSlot,
   RaceInfo,
   ResolvedCharacterProfile,
@@ -28,9 +29,12 @@ import type {
   WowTheme,
 } from '../../types/transmog';
 
+export type ViewerPreviewMode = 'forged' | 'current' | 'armory' | 'base';
+
 interface InGameModelViewerProps {
   race: RaceInfo;
   gender: 0 | 1;
+  posture: CharacterPosture;
   theme?: WowTheme;
   slots: Record<EquipSlot, SlotAssignment>;
   hideHead: boolean;
@@ -42,6 +46,8 @@ interface InGameModelViewerProps {
   conceptTitle: string;
   wowheadUrl: string;
   resolvedCharacter?: ResolvedCharacterProfile;
+  preferredViewMode?: ViewerPreviewMode;
+  viewModeNonce?: number;
 }
 
 const ANIMATION_OPTIONS = [
@@ -72,9 +78,34 @@ const FALLBACK_INV_BY_SLOT: Record<EquipSlot, number> = {
   offHand: 14,
 };
 
+function applyPostureCustomization(
+  options: { optionId: number; choiceId: number }[],
+  raceId: number,
+  gender: 0 | 1,
+  posture: CharacterPosture
+): { optionId: number; choiceId: number }[] {
+  // Male Orc (raceId=2, gender=0): option 24 (439=Upright, 438=Hunched)
+  // Male Mag'har Orc (raceId=36, gender=0): option 353 (3427=Upright, 3426=Hunched)
+  if (gender !== 0) return options;
+  let targetOptionId: number | null = null;
+  let targetChoiceId: number | null = null;
+  if (raceId === 2) {
+    targetOptionId = 24;
+    targetChoiceId = posture === 'upright' ? 439 : 438;
+  } else if (raceId === 36) {
+    targetOptionId = 353;
+    targetChoiceId = posture === 'upright' ? 3427 : 3426;
+  }
+  if (targetOptionId === null || targetChoiceId === null) return options;
+
+  const filtered = options.filter((o) => o.optionId !== targetOptionId);
+  return [...filtered, { optionId: targetOptionId, choiceId: targetChoiceId }];
+}
+
 export function InGameModelViewer({
   race,
   gender,
+  posture,
   theme,
   slots,
   hideHead,
@@ -86,30 +117,53 @@ export function InGameModelViewer({
   conceptTitle,
   wowheadUrl,
   resolvedCharacter,
+  preferredViewMode,
+  viewModeNonce,
 }: InGameModelViewerProps) {
   const stageMountRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<ZamModelViewerInstance | null>(null);
 
   const [animation, setAnimation] = useState<WowAnimationName>('Stand');
-  const [viewMode, setViewMode] = useState<'forged' | 'current' | 'base'>('forged');
+  const [localViewOverride, setLocalViewOverride] = useState<{
+    nonce: number;
+    mode: ViewerPreviewMode;
+  } | null>(null);
   const [viewerStatus, setViewerStatus] = useState<
     'loading' | 'ready' | 'static-fallback' | 'error'
   >('loading');
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const [resetNonce, setResetNonce] = useState(0);
 
+  const currentNonce = viewModeNonce ?? 0;
+  const viewMode: ViewerPreviewMode =
+    localViewOverride && localViewOverride.nonce === currentNonce
+      ? localViewOverride.mode
+      : (preferredViewMode ?? 'forged');
+
+  const setViewMode = (nextMode: ViewerPreviewMode) => {
+    setLocalViewOverride({ nonce: currentNonce, mode: nextMode });
+  };
+
   const hasEquippedArmoryGear = Boolean(
     resolvedCharacter?.equippedItems && Object.keys(resolvedCharacter.equippedItems).length > 0
   );
-  const effectiveViewMode =
-    viewMode === 'current' && !hasEquippedArmoryGear ? 'base' : viewMode;
+  const hasOfficialRender = Boolean(resolvedCharacter?.renderUrl);
+
+  const effectiveViewMode: ViewerPreviewMode =
+    viewMode === 'armory' && !hasOfficialRender
+      ? hasEquippedArmoryGear
+        ? 'current'
+        : 'forged'
+      : viewMode === 'current' && !hasEquippedArmoryGear
+        ? 'base'
+        : viewMode;
 
   const palette = theme ? THEME_PALETTES[theme] : null;
   const chrModelId = getChrModelId(race.id, gender);
 
   // Build exact [inventoryType, displayId] pairs from verified Blizzard DB2 Display IDs
   const modelItems = useMemo<[number, number][]>(() => {
-    if (effectiveViewMode === 'base') {
+    if (effectiveViewMode === 'base' || effectiveViewMode === 'armory') {
       return [];
     }
 
@@ -135,8 +189,9 @@ export function InGameModelViewer({
     const pairs: [number, number][] = [];
 
     if (effectiveViewMode === 'current' && resolvedCharacter?.equippedItems) {
+      const armoryHidden = new Set<EquipSlot>(resolvedCharacter.hiddenArmorySlots ?? []);
       for (const slot of order) {
-        if (hiddenSet.has(slot)) continue;
+        if (armoryHidden.has(slot)) continue;
         const eq = resolvedCharacter.equippedItems[slot];
         if (!eq) continue;
         const dbItem = getItemById(eq.itemId);
@@ -198,7 +253,18 @@ export function InGameModelViewer({
         return;
       }
 
-      const defaultOptions = await getDefaultCharCustomization(chrModelId);
+      if (effectiveViewMode === 'armory') {
+        setViewerStatus('ready');
+        return;
+      }
+
+      const rawDefaultOptions = await getDefaultCharCustomization(chrModelId);
+      const customOptions = applyPostureCustomization(
+        rawDefaultOptions,
+        race.id,
+        gender,
+        posture
+      );
       if (cancelled || !mountEl) return;
 
       // Warm the proxy's cache serially so the viewer's parallel metadata burst is served locally.
@@ -231,7 +297,7 @@ export function InGameModelViewer({
             type: 16, // Character model
           },
           charCustomization: {
-            options: defaultOptions,
+            options: customOptions,
             sheathMain: -1,
             sheathOff: -1,
           },
@@ -276,7 +342,7 @@ export function InGameModelViewer({
     };
     // Intentionally omit `animation` so switching animations never reloads meshes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chrModelId, itemsSignature, resetNonce]);
+  }, [chrModelId, itemsSignature, posture, effectiveViewMode, resetNonce]);
 
   const handleChangeAnimation = (nextAnim: WowAnimationName) => {
     setAnimation(nextAnim);
@@ -295,7 +361,13 @@ export function InGameModelViewer({
       <div className="sandbox-header">
         <div className="sandbox-header__title">
           <span className="sandbox-eyebrow">IN-GAME 3D DRESSING ROOM</span>
-          <h2 className="sandbox-heading">{conceptTitle}</h2>
+          <h2 className="sandbox-heading">
+            {effectiveViewMode === 'current' && resolvedCharacter
+              ? `${resolvedCharacter.name} — Current In-Game Gear`
+              : effectiveViewMode === 'armory' && resolvedCharacter
+                ? `${resolvedCharacter.name} — Official Blizzard Armory Render`
+                : conceptTitle}
+          </h2>
         </div>
         <div className="sandbox-header__badges">
           {palette && (
@@ -306,30 +378,48 @@ export function InGameModelViewer({
           )}
           <span className="meta-chip">
             {race.name} · {gender === 0 ? 'Male' : 'Female'}
+            {gender === 0 && (race.id === 2 || race.id === 36)
+              ? ` · ${posture === 'upright' ? 'Upright' : 'Hunched'}`
+              : ''}
           </span>
-          <span className="meta-chip">
-            {modelItems.length} 3D Models
-          </span>
+          {effectiveViewMode !== 'armory' && (
+            <span className="meta-chip">
+              {modelItems.length} 3D Models
+            </span>
+          )}
         </div>
       </div>
 
       {/* Real Blizzard In-Game 3D Model Viewport */}
       <div className="sandbox-viewport sandbox-viewport--ingame">
-        <div
-          ref={stageMountRef}
-          id="wow-ingame-model-mount"
-          className="ingame-model-mount"
-          aria-label="Interactive World of Warcraft 3D Character Model"
-        />
+        {effectiveViewMode === 'armory' && resolvedCharacter?.renderUrl ? (
+          <div className="armory-render-stage">
+            <img
+              src={resolvedCharacter.renderUrl}
+              alt={`${resolvedCharacter.name} official Blizzard Armory render`}
+              className="armory-render-stage__img"
+            />
+            <div className="sandbox-hint">
+              <span>Official Blizzard Armory Snapshot · Exact face, hair, posture, enchants &amp; active transmog</span>
+            </div>
+          </div>
+        ) : (
+          <div
+            ref={stageMountRef}
+            id="wow-ingame-model-mount"
+            className="ingame-model-mount"
+            aria-label="Interactive World of Warcraft 3D Character Model"
+          />
+        )}
 
-        {viewerStatus === 'loading' && (
+        {effectiveViewMode !== 'armory' && viewerStatus === 'loading' && (
           <div className="ingame-overlay">
             <Loader2 size={24} className="spin-icon" />
             <span>Loading Blizzard M2 character &amp; {modelItems.length} armor models…</span>
           </div>
         )}
 
-        {viewerStatus === 'static-fallback' && (
+        {effectiveViewMode !== 'armory' && viewerStatus === 'static-fallback' && (
           <div className="ingame-fallback">
             {resolvedCharacter?.thumbnailUrl && (
               <img
@@ -357,7 +447,7 @@ export function InGameModelViewer({
           </div>
         )}
 
-        {viewerStatus === 'error' && (
+        {effectiveViewMode !== 'armory' && viewerStatus === 'error' && (
           <div className="ingame-fallback">
             <AlertCircle size={24} />
             <h3>3D Renderer Unavailable</h3>
@@ -374,7 +464,7 @@ export function InGameModelViewer({
           </div>
         )}
 
-        {viewerStatus === 'ready' && (
+        {effectiveViewMode !== 'armory' && viewerStatus === 'ready' && (
           <div className="sandbox-hint">
             <span>Left-drag to rotate · Right-drag to pan · Scroll to zoom</span>
           </div>
@@ -403,9 +493,20 @@ export function InGameModelViewer({
                 type="button"
                 className={`seg-btn ${effectiveViewMode === 'current' ? 'seg-btn--active' : ''}`}
                 onClick={() => setViewMode('current')}
-                title="View the character's currently equipped Raider.IO gear"
+                title="View the character's currently equipped / transmogged 3D gear"
               >
                 Current Equipped ({resolvedCharacter?.name})
+              </button>
+            )}
+            {hasOfficialRender && (
+              <button
+                id="btn-view-armory"
+                type="button"
+                className={`seg-btn ${effectiveViewMode === 'armory' ? 'seg-btn--active' : ''}`}
+                onClick={() => setViewMode('armory')}
+                title="Official Blizzard Armory full-body snapshot"
+              >
+                Armory Render
               </button>
             )}
             <button

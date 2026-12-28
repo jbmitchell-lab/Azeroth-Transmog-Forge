@@ -196,13 +196,73 @@ async function fetchModelAssetWithRetry(rawPath) {
   };
 }
 
-// Load verified expanded DB2 catalog on startup for Stage-2 Gemini RAG candidate retrieval
+// Load verified expanded DB2 catalog on startup and pre-populate compact
+// per-armor-type catalogs (Cloth, Leather, Mail, Plate + Cosmetic/weapons)
+// so every class gets its full, unfiltered eligible catalog in Gemini with zero premature pruning.
 let expandedCatalog = [];
+const catalogItemById = new Map();
+const compactCatalogByArmorType = {
+  Cloth: '',
+  Leather: '',
+  Mail: '',
+  Plate: '',
+};
+const COMPACT_HEADER =
+  'id|slot|name|baseHex|trimHex|glowHex|color|metalTrim|accent|silhouette|material|bulk|glow|vibes|set|exp|fid|avail|wpn';
+
+function formatCompactCatalogRow(item) {
+  const v = item.visual || {};
+  const s = item.source || {};
+  const vibes = Array.isArray(v.vibeTags) ? v.vibeTags.slice(0, 3).join(',') : '';
+  const name = String(item.name || '').replace(/\|/g, '/');
+  const setName = String(item.setName || '').replace(/\|/g, '/');
+  return [
+    item.id,
+    item.slot,
+    name,
+    v.primaryHex || '',
+    v.secondaryHex || '',
+    v.emissiveHex || '',
+    v.colorFamily || '',
+    v.metalTrim || '',
+    v.accentColor || '',
+    v.silhouette || '',
+    v.material || '',
+    v.bulkiness || '',
+    v.glowLevel || '',
+    vibes,
+    setName,
+    item.expansion || '',
+    item.fidelityScore || 90,
+    s.category || 'obtainable',
+    item.weaponSubtype || '',
+  ].join('|');
+}
+
 const catalogPath = path.join(ROOT, 'public', 'data', 'expandedDb2Catalog.json');
 try {
   if (fs.existsSync(catalogPath)) {
     expandedCatalog = JSON.parse(fs.readFileSync(catalogPath, 'utf-8'));
-    console.log(`[Forge Server] Loaded ${expandedCatalog.length} verified Blizzard DB2 items.`);
+    for (const item of expandedCatalog) {
+      catalogItemById.set(item.id, item);
+    }
+    for (const armor of ['Cloth', 'Leather', 'Mail', 'Plate']) {
+      const eligible = expandedCatalog.filter(
+        (it) =>
+          it.armorType === armor ||
+          it.armorType === 'Cosmetic' ||
+          it.slot === 'mainHand' ||
+          it.slot === 'offHand' ||
+          it.slot === 'back'
+      );
+      compactCatalogByArmorType[armor] = [
+        COMPACT_HEADER,
+        ...eligible.map(formatCompactCatalogRow),
+      ].join('\n');
+    }
+    console.log(
+      `[Forge Server] Loaded ${expandedCatalog.length} verified DB2 items & pre-populated Cloth/Leather/Mail/Plate full catalogs.`
+    );
   }
 } catch (err) {
   console.warn('[Forge Server] Failed to load expandedDb2Catalog.json:', err.message);
@@ -219,6 +279,19 @@ try {
   }
 } catch (err) {
   console.warn('[Forge Server] Failed to load itemDisplayIndex.json:', err.message);
+}
+
+// Load ItemModifiedAppearance.ID -> [inventoryType, displayId] (164k+ variants)
+// so Heroic/Mythic/LFR/Normal transmog color variants render with 100% accuracy.
+let modifiedAppearanceIndex = {};
+const modIndexPath = path.join(ROOT, 'server', 'data', 'modifiedAppearanceIndex.json');
+try {
+  if (fs.existsSync(modIndexPath)) {
+    modifiedAppearanceIndex = JSON.parse(fs.readFileSync(modIndexPath, 'utf-8'));
+    console.log(`[Forge Server] Indexed ${Object.keys(modifiedAppearanceIndex).length} modified appearance variants.`);
+  }
+} catch (err) {
+  console.warn('[Forge Server] Failed to load modifiedAppearanceIndex.json:', err.message);
 }
 
 const app = express();
@@ -355,15 +428,41 @@ app.post('/api/armory/blizzard', async (req, res) => {
     const eq = eqRes.ok ? await eqRes.json() : { equipped_items: [] };
     const media = mediaRes && mediaRes.ok ? await mediaRes.json().catch(() => null) : null;
 
+    // Official WoW Hidden-slot transmog item IDs (Hidden Helm, Cloak, Shoulders, Belt, Gloves, Chest, Shirt, Tabard, Bracers, Boots, Pants)
+    const HIDDEN_TRANSMOG_IDS = new Set([
+      134110, 134111, 134112, 143539, 158329, 168659, 168660, 168661, 168662, 168663, 168664, 168665, 142503, 142504,
+    ]);
+
     const equippedItems = {};
+    const hiddenArmorySlots = [];
     for (const item of eq.equipped_items || []) {
       const slotKey = BNET_SLOT_MAP[item?.slot?.type];
       if (!slotKey) continue;
-      // Prefer active in-game transmog appearance item ID when transmogged!
-      const transmogId = item?.transmog?.item?.id;
+
+      const transmogId = Number(item?.transmog?.item?.id || 0);
+      const transmogName = String(item?.transmog?.item?.name || item?.transmog?.display_string || '');
+      const isHiddenTransmog =
+        (transmogId > 0 && HIDDEN_TRANSMOG_IDS.has(transmogId)) ||
+        /\bhidden\s+(helm|helmet|shoulder|shoulders|cloak|cape|chest|shirt|tabard|bracer|bracers|wrist|gloves|belt|waist|pants|legs|boots|feet)\b/i.test(transmogName);
+
+      if (isHiddenTransmog) {
+        hiddenArmorySlots.push(slotKey);
+        continue;
+      }
+
       const effectiveId = Number(transmogId || item?.item?.id || 0);
       if (!effectiveId) continue;
-      const disp = itemDisplayIndex[String(effectiveId)];
+
+      // Prefer exact modified appearance ID (captures Heroic/Mythic/LFR/Normal color variant!)
+      const modAppId = Number(
+        item?.transmog?.item_modified_appearance_id ||
+          item?.modified_appearance_id ||
+          0
+      );
+      const disp =
+        (modAppId > 0 && modifiedAppearanceIndex[String(modAppId)]) ||
+        itemDisplayIndex[String(effectiveId)];
+
       equippedItems[slotKey] = {
         itemId: effectiveId,
         name: item?.transmog?.item?.name || item?.name || `Item #${effectiveId}`,
@@ -374,7 +473,12 @@ app.post('/api/armory/blizzard', async (req, res) => {
       };
     }
 
-    const avatarAsset = (media?.assets || []).find((a) => a.key === 'avatar')?.value;
+    const mediaAssets = Array.isArray(media?.assets) ? media.assets : [];
+    const avatarAsset = mediaAssets.find((a) => a.key === 'avatar')?.value;
+    const renderAsset =
+      mediaAssets.find((a) => a.key === 'main-raw')?.value ||
+      mediaAssets.find((a) => a.key === 'main')?.value;
+
     res.json({
       ok: true,
       profile: {
@@ -392,8 +496,10 @@ app.post('/api/armory/blizzard', async (req, res) => {
         guildName: prof.guild?.name || undefined,
         itemLevel: prof.equipped_item_level || undefined,
         thumbnailUrl: avatarAsset || undefined,
+        renderUrl: renderAsset || undefined,
         profileUrl: `https://worldofwarcraft.blizzard.com/en-us/character/${region}/${realmSlug}/${encodeURIComponent(name)}`,
         equippedItems,
+        hiddenArmorySlots,
         provider: 'blizzard-api',
       },
     });
@@ -622,6 +728,7 @@ async function callGeminiJson(apiKey, systemInstruction, userPayload, temperatur
   const modelChain = Array.from(
     new Set([primary, 'gemini-3.5-flash', 'gemini-2.5-flash-lite'])
   );
+  const payloadText = typeof userPayload === 'string' ? userPayload : JSON.stringify(userPayload);
 
   let lastMessage = 'Gemini temporarily unavailable';
 
@@ -639,13 +746,13 @@ async function callGeminiJson(apiKey, systemInstruction, userPayload, temperatur
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: 'user', parts: [{ text: JSON.stringify(userPayload) }] }],
+          contents: [{ role: 'user', parts: [{ text: payloadText }] }],
           generationConfig: {
             responseMimeType: 'application/json',
             temperature,
           },
         }),
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(60000),
       });
 
       if (resp.ok) {
@@ -706,126 +813,6 @@ function isCompatibleForServerRag(item, ctx) {
   return true;
 }
 
-function buildTargetedCandidatesForSlot(slot, clientCandidates, stage1, ctx) {
-  // Merge client-supplied curated candidates + matching DB2 catalog items
-  const byId = new Map();
-  for (const item of clientCandidates || []) {
-    byId.set(item.id, { ...item, _curated: true });
-  }
-  for (const item of expandedCatalog) {
-    if (item.slot !== slot) continue;
-    if (byId.has(item.id)) continue;
-    if (!isCompatibleForServerRag(item, ctx)) continue;
-    byId.set(item.id, item);
-  }
-
-  const all = Array.from(byId.values());
-  const keywords = [
-    ...(stage1.colorKeywords || []),
-    ...(stage1.loreKeywords || []),
-  ].map((k) => String(k).toLowerCase());
-
-  const prefWeapons = new Set((stage1.preferredWeaponSubtypes || []).map((w) => String(w).toLowerCase()));
-  const avoidWeapons = new Set((stage1.avoidWeaponSubtypes || []).map((w) => String(w).toLowerCase()));
-
-  const scored = all
-    .filter((item) => {
-      if (stage1.obtainableOnly && item.source?.category === 'legacy') return false;
-      return true;
-    })
-    .map((item) => {
-      let s = (item.fidelityScore || 90) * 0.4;
-      if (item._curated) s += 16;
-      if (stage1.primaryTheme) {
-        if (item.themes?.[0] === stage1.primaryTheme) s += 38;
-        else if (item.themes?.includes(stage1.primaryTheme)) s += 24;
-      }
-      if (stage1.secondaryTheme && item.themes?.includes(stage1.secondaryTheme)) s += 14;
-
-      const isRobe = Boolean(item.visual?.isRobe || item.tags?.includes('robe-kilt'));
-      if (stage1.avoidRobeOrKilt && isRobe) s -= 80;
-      if (stage1.preferRobeOrKilt && isRobe && (slot === 'chest' || slot === 'legs')) s += 35;
-
-      const wsub = (item.weaponSubtype || '').toLowerCase();
-      if (wsub && prefWeapons.size > 0) {
-        const matchesPref = Array.from(prefWeapons).some(
-          (pw) => wsub === pw || wsub.includes(pw) || pw.includes(wsub)
-        );
-        if (matchesPref) s += 65;
-        else if (slot === 'mainHand') s -= 30;
-      }
-      if (wsub && avoidWeapons.size > 0) {
-        const matchesAvoid = Array.from(avoidWeapons).some(
-          (aw) => wsub === aw || wsub.includes(aw)
-        );
-        if (matchesAvoid) s -= 65;
-      }
-
-      const hay = `${item.name} ${item.setName || ''} ${(item.tags || []).join(' ')} ${item.visual?.silhouette || ''} ${item.visual?.material || ''} ${(item.visual?.vibeTags || []).join(' ')}`.toLowerCase();
-      for (const kw of keywords) {
-        if (kw.length >= 3 && hay.includes(kw)) s += 16;
-      }
-
-      // Structured visual-attribute matching (silhouette, material, bulkiness, glow, vibes)
-      if (slot === 'head' && stage1.headSilhouette && item.visual?.silhouette) {
-        if (item.visual.silhouette.toLowerCase().includes(String(stage1.headSilhouette).toLowerCase())) {
-          s += 42;
-        }
-      }
-      if (stage1.material && item.visual?.material) {
-        if (item.visual.material.toLowerCase().includes(String(stage1.material).toLowerCase())) {
-          s += 24;
-        }
-      }
-      if (stage1.shoulderBulk && slot === 'shoulder' && item.visual?.bulkiness === stage1.shoulderBulk) {
-        s += 26;
-      }
-      if (stage1.glowLevel && item.visual?.glowLevel === stage1.glowLevel) {
-        s += 18;
-      }
-      if (Array.isArray(stage1.vibeTags) && Array.isArray(item.visual?.vibeTags)) {
-        for (const v of stage1.vibeTags) {
-          if (item.visual.vibeTags.includes(String(v).toLowerCase())) s += 26;
-        }
-      }
-
-      if (stage1.preferMinimalGlow && (item.visual?.hasAnimatedFx || item.visual?.glowLevel === 'heavy')) s -= 22;
-      if (item.raceRestriction?.includes(ctx.raceId)) s += 14;
-
-      return { item, score: s };
-    })
-    .sort((a, b) => b.score - a.score);
-
-  // Pick top 24 diverse visually matched items per slot so Gemini has rich visual optionality
-  const picked = [];
-  const expCounts = new Map();
-  for (const { item } of scored) {
-    const ec = expCounts.get(item.expansion) || 0;
-    if (ec >= 6 && picked.length >= 12) continue;
-    expCounts.set(item.expansion, ec + 1);
-    picked.push({
-      id: item.id,
-      name: item.name,
-      exp: item.expansion,
-      set: item.setName || null,
-      fid: item.fidelityScore,
-      avail: item.source?.category || 'obtainable',
-      robe: Boolean(item.visual?.isRobe),
-      weapon: item.weaponSubtype || null,
-      color: item.visual?.colorFamily || null,
-      hex: item.visual?.primaryHex || null,
-      silhouette: item.visual?.silhouette || null,
-      material: item.visual?.material || null,
-      bulk: item.visual?.bulkiness || null,
-      glow: item.visual?.glowLevel || null,
-      vibe: item.visual?.vibeTags || [],
-    });
-    if (picked.length >= 24) break;
-  }
-
-  return picked;
-}
-
 app.post('/api/ai/forge', async (req, res) => {
   const headerKey = typeof req.headers['x-gemini-api-key'] === 'string'
     ? req.headers['x-gemini-api-key'].trim()
@@ -846,16 +833,30 @@ app.post('/api/ai/forge', async (req, res) => {
   }
 
   try {
-    // STAGE 1: Deep comprehension of natural-language prompt -> structured visual spec + Creative Brief
-    const stage1System = `You are the Master Transmog Director for World of Warcraft. Analyze the player's transmog prompt carefully so NOTHING is lost in translation.
+    // STAGE 1: Concept Expansion — treat user prompt as starter clues and expand into a complete,
+    // opinionated Art Direction Brief (palette, metal trim lock, silhouette, forbidden colors, hidden slots).
+    const stage1System = `You are the Master Transmog Art Director for World of Warcraft.
+TREAT THE USER'S PROMPT AS STARTER CLUES, NOT A LITERAL FILTER LIST.
+Even if the player only wrote 4–10 words (e.g. "dark iron shaman, no shoulders, sea witch"), invent a complete, opinionated, cohesive Art Direction Brief for ALL unspecified slots so the final outfit looks intentionally designed from head to toe.
+Honor all explicit negations strictly (e.g. "do not show his shoulders" -> hiddenSlots: ["shoulder"]).
+
 Return JSON ONLY with this exact schema:
 {
-  "creativeBrief": "2 crisp sentences capturing the exact mood, silhouette, material finish, color story, and cultural vibe requested.",
+  "creativeBrief": "2 crisp sentences describing the cohesive character fantasy, silhouette, material finish, and color story.",
+  "artDirectionBrief": {
+    "fantasy": "1 crisp sentence describing the character archetype/theme",
+    "silhouette": "1 sentence describing overall proportions (e.g. exposed-arm brawler kilt, sleek hooded coat, heavy spiked plate)",
+    "baseColor": "1 primary armor color (e.g. charcoal, obsidian, crimson, cobalt, emerald, bone, white)",
+    "metalTrim": "EXACTLY ONE metal trim locked across armor & weapons: gold, silver, bronze, dark-iron, or copper",
+    "accentGlow": "1 accent/glow color (or 'none' for low-fantasy grounded looks)",
+    "forbiddenColors": ["2-4 colors that would clash with this concept"],
+    "materialFamily": "e.g. forged dark iron & weathered fur, gilded plate, tattered cloth & bone"
+  },
   "primaryTheme": "ONLY if explicitly elemental (lightning, fire, void, frost, light, fel, nature, arcane, iron), otherwise null",
   "secondaryTheme": "one of those 9 themes or null",
-  "headSilhouette": "desired headpiece shape if mentioned (e.g. 'pirate hat', 'hood', 'crown', 'mask', 'horned', 'full helmet'), otherwise null",
+  "headSilhouette": "desired headpiece shape (e.g. 'pirate hat', 'hood', 'open crown / circlet', 'face mask', 'horned', 'full helmet'), or null",
   "shoulderBulk": "one of: minimal, medium, bulky, or null",
-  "material": "desired material if mentioned (e.g. 'forged metal', 'leather', 'cloth', 'bone', 'fur', 'crystal'), otherwise null",
+  "material": "desired material (e.g. 'forged metal', 'leather', 'cloth', 'bone', 'fur', 'crystal'), or null",
   "glowLevel": "one of: none, subtle, heavy, or null",
   "vibeTags": ["subset of: pirate, royal, tribal, knight, necrotic, gothic, angelic, viking, ranger, demonic, draconic, cosmic, weathered, steampunk"],
   "avoidRobeOrKilt": boolean,
@@ -864,7 +865,7 @@ Return JSON ONLY with this exact schema:
   "avoidWeaponSubtypes": ["same vocabulary if player explicitly rejected a weapon type"],
   "hideHeadRequested": boolean,
   "hideBackRequested": boolean,
-  "hiddenSlots": ["subset of: head, shoulder, back, chest, shirt, tabard, wrist, hands, waist, feet — include any slot the player asked to hide or not show (e.g. 'do not show his shoulders' -> ['shoulder'])"],
+  "hiddenSlots": ["subset of: head, shoulder, back, chest, shirt, tabard, wrist, hands, waist, feet — include every slot the player asked to hide or not show"],
   "obtainableOnly": boolean,
   "preferMinimalGlow": boolean,
   "colorKeywords": ["up to 5 lowercase single words e.g. charcoal, bronze, crimson, teal, gold, silver, emerald, bone"],
@@ -878,51 +879,52 @@ Return JSON ONLY with this exact schema:
         prompt,
         character: context,
       },
-      0.35
+      0.4
     );
 
-    // STAGE 2: Build targeted per-slot menu from verified Blizzard DB2 + curated catalog, then curate Approaches 1 & 2!
-    const slots = [
-      'head',
-      'shoulder',
-      'back',
-      'chest',
-      'wrist',
-      'hands',
-      'waist',
-      'legs',
-      'feet',
-      'mainHand',
-      'offHand',
-    ];
+    // STAGE 2: Anchor-First Full-Catalog Selection using the pre-populated per-armor-type catalog!
+    // ZERO premature 24-item heuristic filtering — Gemini sees the entire eligible catalog for this armor class.
+    const armorKey = ['Cloth', 'Leather', 'Mail', 'Plate'].includes(context.armorType)
+      ? context.armorType
+      : 'Mail';
+    const baseCatalogText = compactCatalogByArmorType[armorKey] || '';
 
-    const menuBySlot = {};
-    const validIdsBySlot = {};
-
-    for (const slot of slots) {
-      if (slot === 'offHand' && (context.classId === 3 || context.weaponMode === '2h')) {
-        continue;
-      }
-      const candidates = buildTargetedCandidatesForSlot(
-        slot,
-        clientCandidatesBySlot?.[slot] || [],
-        stage1,
-        context
-      );
-      if (candidates.length > 0) {
-        menuBySlot[slot] = candidates;
-        validIdsBySlot[slot] = new Set(candidates.map((c) => c.id));
+    // Include any curated client items not already in expandedCatalog
+    const extraCuratedById = new Map();
+    const extraLines = [];
+    if (clientCandidatesBySlot && typeof clientCandidatesBySlot === 'object') {
+      for (const items of Object.values(clientCandidatesBySlot)) {
+        for (const item of items || []) {
+          if (!item?.id || catalogItemById.has(item.id) || extraCuratedById.has(item.id)) continue;
+          extraCuratedById.set(item.id, item);
+          extraLines.push(formatCompactCatalogRow(item));
+        }
       }
     }
+    const fullCatalogForClass =
+      extraLines.length > 0 ? `${baseCatalogText}\n${extraLines.join('\n')}` : baseCatalogText;
 
-    const stage2System = `You are the Master Artificer of the Azeroth Transmog Forge. You MUST ONLY select Item IDs that appear verbatim in the provided "menuBySlot" for that exact slot. NEVER invent or modify an ID.
-Honor EVERY constraint in stage1 (e.g., if avoidRobeOrKilt is true, NEVER pick robe:true items; if preferredWeaponSubtypes is non-empty, strongly pick matching weapons; if obtainableOnly is true, avoid legacy).
-CRITICAL COLOR COHESION RULE: Every item has a real extracted visual "color" (e.g. crimson, gold, cobalt, emerald, violet, obsidian, steel, silver, bronze) and "hex". Lock onto ONE primary chromatic color (or the user's requested colors) paired only with neutral metals (obsidian/steel/silver/bronze). NEVER mix clashing chromatic colors (e.g. do NOT pair emerald green gloves with a crimson chest or cobalt boots).
+    const stage2System = `You are the Master Transmog Art Director for World of Warcraft.
+You have been given the COMPLETE, UNFILTERED pipe-delimited catalog of verified Blizzard items eligible for this character's armor class (${armorKey} + Cosmetic + Weapons), with their REAL 3D model texture hex colors (baseHex, trimHex, glowHex), color, metalTrim, accent, silhouette, material, bulk, glow, vibes, set, exp, fid, avail, and wpn.
 
-Approach rules:
-- "mixed-custom": Pick visually color-harmonized pieces spanning at least 4 distinct expansions (exp) with max 2 pieces from any single set.
-- "curated-hybrid": Lock 2-3 anchor pieces from one strong set (shoulders + 1-2 companions) and fill the remaining slots from different expansions/sets that match the anchor's exact color family.
-- "iconic-tier": Do NOT change items—only write conceptName and aiCommentary if iconic-tier is available.
+CRITICAL RULES:
+1. NEVER invent or modify an Item ID. Every ID you output MUST appear verbatim in the attached catalog for that exact slot.
+2. ANCHOR-FIRST DESIGN:
+   - First pick 1-2 Hero Anchor Pieces (typically chest + mainHand, or head + chest) that best embody the Art Direction Brief.
+   - Read their ACTUAL baseHex, trimHex, metalTrim, and accent from the catalog.
+   - Build EVERY remaining visible slot strictly around those anchors so the entire outfit reads as one unified silhouette and palette.
+3. STRICT METAL-TRIM & WEAPON-TO-ARMOR COORDINATION:
+   - NEVER mix warm metal trim (gold / bronze / copper) with cool metal trim (silver / dark-iron) unless explicitly requested.
+   - Your mainHand (and offHand/shield if not 2H) MUST echo the armor's metalTrim or accent/glow hex — never pick a clashing weapon just for its name.
+4. HONOR ALL CONSTRAINTS:
+   - Omit (do not pick) any slot listed in stage1.hiddenSlots.
+   - If avoidRobeOrKilt is true, NEVER pick items with silhouette "full robe" or "kilt / skirt".
+   - If obtainableOnly is true, avoid avail="legacy".
+   - Leave "shirt" and "tabard" omitted unless the concept genuinely benefits from an undershirt or tabard.
+5. APPROACH RULES:
+   - "mixed-custom": Cohesive custom transmog spanning at least 4 distinct expansions (exp) with max 2 pieces from any single set.
+   - "curated-hybrid": Lock 2-3 anchor pieces from one strong set and fill the remaining slots from other sets/expansions matching the exact baseColor, metalTrim, and accent.
+   - "iconic-tier": Do NOT change items — only write conceptName and aiCommentary if iconic-tier is present in currentApproaches.
 
 Return JSON ONLY matching:
 {
@@ -930,16 +932,20 @@ Return JSON ONLY matching:
     {
       "id": "mixed-custom",
       "conceptName": "2-5 evocative words",
-      "aiCommentary": "2 expert sentences explaining color flow, silhouette proportions for this race, and how the player's specific request was honored.",
+      "aiCommentary": "2 expert sentences explaining the concept, silhouette proportions for this race, and how armor + weapons coordinate.",
+      "anchorSlots": ["chest", "mainHand"],
+      "colorAudit": "1 crisp sentence confirming base color, metalTrim lock, and weapon-to-armor harmony.",
       "picks": {
-        "head": { "id": 12345, "rationale": "1 short sentence" },
-        "shoulder": { "id": 12346, "rationale": "1 short sentence" }
+        "head": { "id": 12345, "rationale": "1 short visual reason" },
+        "chest": { "id": 12346, "rationale": "1 short visual reason" }
       }
     },
     {
       "id": "curated-hybrid",
       "conceptName": "2-5 evocative words",
       "aiCommentary": "2 expert sentences...",
+      "anchorSlots": ["shoulder", "chest"],
+      "colorAudit": "1 crisp sentence...",
       "picks": { ... }
     },
     {
@@ -950,37 +956,43 @@ Return JSON ONLY matching:
   ]
 }`;
 
-    const stage2 = await callGeminiJson(
-      apiKey,
-      stage2System,
-      {
-        prompt,
-        character: context,
-        stage1,
-        currentApproaches: approachesSummary,
-        menuBySlot,
-      },
-      0.55
-    );
+    const stage2UserPrompt = [
+      `PLAYER PROMPT: ${prompt}`,
+      `CHARACTER: ${JSON.stringify(context)}`,
+      `STAGE 1 ART DIRECTION BRIEF & CONSTRAINTS: ${JSON.stringify(stage1)}`,
+      `CURRENT APPROACHES SUMMARY: ${JSON.stringify(approachesSummary || [])}`,
+      '',
+      `FULL ELIGIBLE ${armorKey.toUpperCase()} + COSMETIC + WEAPONS CATALOG (${fullCatalogForClass.split('\n').length - 1} items):`,
+      fullCatalogForClass,
+    ].join('\n');
 
-    // Strictly validate every single ID returned by Gemini against validIdsBySlot
+    const stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.45);
+
+    const hiddenSet = new Set(Array.isArray(stage1.hiddenSlots) ? stage1.hiddenSlots : []);
+
+    // Strictly validate every single ID returned by Gemini against the real catalog + compatibility
     const sanitizedApproaches = (stage2.approaches || []).map((app) => {
       const cleanPicks = {};
       if (app.picks && typeof app.picks === 'object') {
         for (const [slot, pick] of Object.entries(app.picks)) {
+          if (hiddenSet.has(slot)) continue;
           const id = Number(pick?.id);
-          if (validIdsBySlot[slot]?.has(id)) {
-            cleanPicks[slot] = {
-              id,
-              rationale: typeof pick.rationale === 'string' ? pick.rationale.slice(0, 240) : '',
-            };
-          }
+          if (!id) continue;
+          const item = catalogItemById.get(id) || extraCuratedById.get(id);
+          if (!item || item.slot !== slot) continue;
+          if (!isCompatibleForServerRag(item, context)) continue;
+          cleanPicks[slot] = {
+            id,
+            rationale: typeof pick.rationale === 'string' ? pick.rationale.slice(0, 240) : '',
+          };
         }
       }
       return {
         id: app.id,
         conceptName: typeof app.conceptName === 'string' ? app.conceptName.slice(0, 90) : '',
         aiCommentary: typeof app.aiCommentary === 'string' ? app.aiCommentary.slice(0, 500) : '',
+        anchorSlots: Array.isArray(app.anchorSlots) ? app.anchorSlots.slice(0, 3) : undefined,
+        colorAudit: typeof app.colorAudit === 'string' ? app.colorAudit.slice(0, 260) : undefined,
         picks: cleanPicks,
       };
     });

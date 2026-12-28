@@ -1,4 +1,4 @@
-import type { ForgeResult, PromptConstraints } from '../types/transmog';
+import type { ArtDirectionBrief, ForgeResult, PromptConstraints } from '../types/transmog';
 import { applyAiCuratedResult, buildClientCandidatesForAi } from './forgeEngine';
 import { getBackendCapabilities } from './wowheadRuntime';
 
@@ -25,11 +25,13 @@ export function saveGeminiKey(key: string): void {
 }
 
 interface AiForgeApiResponse {
-  stage1?: Partial<PromptConstraints>;
+  stage1?: Partial<PromptConstraints> & { artDirectionBrief?: ArtDirectionBrief };
   approaches?: {
     id: string;
     conceptName?: string;
     aiCommentary?: string;
+    anchorSlots?: string[];
+    colorAudit?: string;
     picks?: Record<string, { id: number; rationale?: string }>;
   }[];
 }

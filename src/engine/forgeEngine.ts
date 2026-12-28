@@ -161,9 +161,12 @@ function expandPromptKeywords(keywords: string[]): { direct: string[]; synonyms:
 interface AnchorPalette {
   family?: string;
   hsl?: number[];
+  metalTrim?: 'gold' | 'silver' | 'bronze' | 'dark-iron' | 'copper' | 'none';
+  metalWarmth?: 'warm' | 'cool' | 'neutral';
+  accentColor?: string;
 }
 
-const NEUTRAL_COLOR_FAMILIES = new Set(['obsidian', 'steel', 'silver', 'bronze']);
+const NEUTRAL_COLOR_FAMILIES = new Set(['obsidian', 'steel', 'silver', 'bronze', 'charcoal', 'black', 'white']);
 
 const WORD_TO_COLOR_FAMILY: Record<string, string> = {
   crimson: 'crimson',
@@ -233,6 +236,16 @@ function getRequestedColorFamilies(parsed: ParsedPrompt): string[] {
   return Array.from(fams);
 }
 
+function makeAnchorPalette(item: TransmogItem): AnchorPalette {
+  return {
+    family: item.visual.colorFamily,
+    hsl: item.visual.paletteHsl,
+    metalTrim: item.visual.metalTrim,
+    metalWarmth: item.visual.metalWarmth,
+    accentColor: item.visual.accentColor,
+  };
+}
+
 function computeColorHarmonyScore(
   item: TransmogItem,
   parsed: ParsedPrompt,
@@ -240,14 +253,18 @@ function computeColorHarmonyScore(
 ): number {
   const fam = item.visual.colorFamily;
   const hsl = item.visual.paletteHsl;
-  if (!fam && !hsl) return 0;
+  const trim = item.visual.metalTrim;
+  const warmth = item.visual.metalWarmth;
+  const accent = item.visual.accentColor;
+  const isWeapon = item.slot === 'mainHand' || item.slot === 'offHand';
+  if (!fam && !hsl && !trim) return 0;
 
   let bonus = 0;
   const requested = getRequestedColorFamilies(parsed);
 
   // 1. Explicit user color request takes highest priority
   if (requested.length > 0 && fam) {
-    if (requested.includes(fam)) {
+    if (requested.includes(fam) || (accent && requested.includes(accent))) {
       bonus += 56;
     } else if (NEUTRAL_COLOR_FAMILIES.has(fam)) {
       bonus += 14; // Neutral metals pair cleanly with any requested color
@@ -257,15 +274,15 @@ function computeColorHarmonyScore(
   } else if (fam && parsed.primaryTheme) {
     // Soft theme-to-color alignment only when user explicitly mentioned an elemental theme
     const themeFams = THEME_PREFERRED_FAMILIES[parsed.primaryTheme] ?? [];
-    if (themeFams.includes(fam)) {
+    if (themeFams.includes(fam) || (accent && themeFams.includes(accent))) {
       bonus += 16;
     } else if (!NEUTRAL_COLOR_FAMILIES.has(fam)) {
       bonus -= 22;
     }
   }
 
-  // 2. Real perceptual color harmony against the outfit's focal anchor piece
-  if (anchor && (anchor.family || anchor.hsl)) {
+  // 2. Real perceptual color + metal-trim harmony against the outfit's focal anchor piece
+  if (anchor && (anchor.family || anchor.hsl || anchor.metalTrim)) {
     const aFam = anchor.family;
     const aHsl = anchor.hsl;
     const itemNeutral = fam ? NEUTRAL_COLOR_FAMILIES.has(fam) : false;
@@ -289,6 +306,33 @@ function computeColorHarmonyScore(
       } else if (hDiff > 72) {
         bonus -= 64; // Prevent clown-suit clashing hues
       } else {
+        bonus -= 28;
+      }
+    }
+
+    // 3. Metal-trim warmth lock (stops warm gold/bronze trim from clashing with cool silver/iron trim)
+    if (trim && trim !== 'none' && anchor.metalTrim && anchor.metalTrim !== 'none') {
+      if (trim === anchor.metalTrim) {
+        bonus += isWeapon ? 30 : 24;
+      } else if (warmth && anchor.metalWarmth && warmth !== 'neutral' && anchor.metalWarmth !== 'neutral') {
+        if (warmth === anchor.metalWarmth) {
+          bonus += 10;
+        } else {
+          bonus -= isWeapon ? 36 : 32;
+        }
+      }
+    }
+
+    // 4. Weapon-to-armor accent/glow coordination
+    if (isWeapon && accent) {
+      const targetAccent = anchor.accentColor || anchor.family;
+      if (targetAccent && accent === targetAccent) {
+        bonus += 34;
+      } else if (
+        targetAccent &&
+        !NEUTRAL_COLOR_FAMILIES.has(accent) &&
+        !NEUTRAL_COLOR_FAMILIES.has(targetAccent)
+      ) {
         bonus -= 28;
       }
     }
@@ -789,8 +833,8 @@ function buildApproach1MixedCustom(
       if (item && isItemCompatible(item, parsed)) {
         usedExpansions.add(item.expansion);
         if (item.setId) usedSetCounts.set(item.setId, (usedSetCounts.get(item.setId) ?? 0) + 1);
-        if (!anchorPalette && (item.visual.colorFamily || item.visual.paletteHsl)) {
-          anchorPalette = { family: item.visual.colorFamily, hsl: item.visual.paletteHsl };
+        if (!anchorPalette && (item.visual.colorFamily || item.visual.paletteHsl || item.visual.metalTrim)) {
+          anchorPalette = makeAnchorPalette(item);
         }
         slots[slot] = {
           slot,
@@ -836,8 +880,8 @@ function buildApproach1MixedCustom(
     if (chosen.setId) {
       usedSetCounts.set(chosen.setId, (usedSetCounts.get(chosen.setId) ?? 0) + 1);
     }
-    if (!anchorPalette && (chosen.visual.colorFamily || chosen.visual.paletteHsl)) {
-      anchorPalette = { family: chosen.visual.colorFamily, hsl: chosen.visual.paletteHsl };
+    if (!anchorPalette && (chosen.visual.colorFamily || chosen.visual.paletteHsl || chosen.visual.metalTrim)) {
+      anchorPalette = makeAnchorPalette(chosen);
     }
 
     const themeLabel = parsed.primaryTheme
@@ -1264,11 +1308,13 @@ export function buildClientCandidatesForAi(
  */
 export function applyAiCuratedResult(
   baseResult: ForgeResult,
-  stage1: Partial<PromptConstraints> | undefined,
+  stage1: (Partial<PromptConstraints> & { artDirectionBrief?: import('../types/transmog').ArtDirectionBrief }) | undefined,
   aiApproaches: {
     id: string;
     conceptName?: string;
     aiCommentary?: string;
+    anchorSlots?: string[];
+    colorAudit?: string;
     picks?: Record<string, { id: number; rationale?: string }>;
   }[]
 ): ForgeResult {
@@ -1343,8 +1389,21 @@ export function applyAiCuratedResult(
     const match = aiApproaches.find((a) => a.id === app.id);
     if (!match || !app.available) return app;
 
+    const anchorSlotSet = new Set(match.anchorSlots ?? []);
     const updatedSlots: Partial<Record<EquipSlot, SlotAssignment>> = { ...app.slots };
+    let aiAnchorPalette: AnchorPalette | undefined;
+
     if (match.picks && app.id !== 'iconic-tier') {
+      // Capture anchor palette from first AI anchor pick for color-coordinated alternatives
+      for (const aSlot of match.anchorSlots ?? ['chest', 'shoulder', 'head', 'mainHand']) {
+        const pick = match.picks[aSlot];
+        const verified = pick && typeof pick.id === 'number' ? getItemById(pick.id) : undefined;
+        if (verified) {
+          aiAnchorPalette = makeAnchorPalette(verified);
+          break;
+        }
+      }
+
       for (const slot of VISIBLE_SLOTS) {
         const pick = match.picks[slot];
         if (!pick || typeof pick.id !== 'number') continue;
@@ -1355,12 +1414,12 @@ export function applyAiCuratedResult(
         updatedSlots[slot] = {
           slot,
           item: verifiedItem,
-          isAnchorPiece: app.slots[slot]?.isAnchorPiece,
+          isAnchorPiece: anchorSlotSet.has(slot) || app.slots[slot]?.isAnchorPiece,
           rationale:
             pick.rationale && pick.rationale.trim()
               ? pick.rationale.trim()
-              : `Curated by Gemini Artificer from ${verifiedItem.source.sourceLabel} (${verifiedItem.fidelityScore}/100 fidelity).`,
-          alternatives: buildAlternativesList(slot, verifiedItem, nextParsed),
+              : `Curated by Gemini Art Director from ${verifiedItem.source.sourceLabel} (${verifiedItem.fidelityScore}/100 fidelity).`,
+          alternatives: buildAlternativesList(slot, verifiedItem, nextParsed, aiAnchorPalette),
         };
       }
       // If Gemini picked a 2H weapon in mainHand, drop offHand cleanly
@@ -1369,16 +1428,25 @@ export function applyAiCuratedResult(
       }
     }
 
+    const brief = stage1?.artDirectionBrief
+      ? {
+          ...stage1.artDirectionBrief,
+          colorAudit: match.colorAudit || stage1.artDirectionBrief.colorAudit,
+        }
+      : undefined;
+
     return computeApproachMetricsAndUrls(
       {
         ...app,
         conceptName: match.conceptName?.trim() || app.conceptName,
         aiCommentary: match.aiCommentary?.trim() || app.aiCommentary,
+        artDirectionBrief: brief ?? app.artDirectionBrief,
         slots: updatedSlots as Record<EquipSlot, SlotAssignment>,
       },
       nextParsed,
       mergedConstraints.hideHeadRequested,
-      mergedConstraints.hideBackRequested
+      mergedConstraints.hideBackRequested,
+      mergedConstraints.hiddenSlots
     );
   });
 

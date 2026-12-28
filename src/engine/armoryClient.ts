@@ -237,6 +237,7 @@ export async function fetchCharacterFromRaiderIO(
 
   // 1. Try official Blizzard Battle.net Profile API if credentials are saved (true active transmogs!)
   const bnetCreds = getSavedBlizzardCreds();
+  let blizzardNote: string | undefined;
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (bnetCreds.clientId && bnetCreds.clientSecret) {
@@ -272,9 +273,17 @@ export async function fetchCharacterFromRaiderIO(
         profileCache.set(key, { timestamp: Date.now(), outcome });
         return outcome;
       }
+    } else if (bnetCreds.clientId && bnetCreds.clientSecret) {
+      const errBody = (await bnetRes.json().catch(() => null)) as { error?: string } | null;
+      blizzardNote = `Blizzard API error (${errBody?.error || `HTTP ${bnetRes.status}`}) — showing Raider.IO base stat gear instead of active transmog.`;
+    } else {
+      blizzardNote =
+        'Raider.IO only provides base stat gear (not active transmogs). Add your Blizzard Battle.net API key in AI Settings for exact in-game transmog & Armory render.';
     }
-  } catch {
-    // Fall through cleanly to Raider.IO
+  } catch (err) {
+    if (bnetCreds.clientId && bnetCreds.clientSecret) {
+      blizzardNote = `Blizzard API unreachable (${err instanceof Error ? err.message : 'network error'}) — showing Raider.IO base gear.`;
+    }
   }
 
   // 2. Fallback: Raider.IO public Armory + full 127k Blizzard displayId resolution
@@ -400,6 +409,7 @@ export async function fetchCharacterFromRaiderIO(
       offHandName: oh?.name || undefined,
       equippedItems: Object.keys(equippedItems).length > 0 ? equippedItems : undefined,
       provider: 'raider-io',
+      blizzardNote,
     };
 
     saveRecentCharacter(profile);

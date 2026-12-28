@@ -167,6 +167,9 @@ export interface TransmogItem {
     bulkiness?: 'minimal' | 'medium' | 'bulky';
     glowLevel?: 'none' | 'subtle' | 'heavy';
     vibeTags?: string[];
+    metalTrim?: 'gold' | 'silver' | 'bronze' | 'dark-iron' | 'copper' | 'none';
+    metalWarmth?: 'warm' | 'cool' | 'neutral';
+    accentColor?: string;
     metalness: number;
     roughness: number;
     shoulderStyle?: ShoulderGeometryStyle;
@@ -216,6 +219,8 @@ export interface EquippedArmoryItem {
   isTransmog?: boolean;
 }
 
+export type CharacterPosture = 'upright' | 'hunched';
+
 export interface ResolvedCharacterProfile {
   name: string;
   realmName: string;
@@ -231,12 +236,15 @@ export interface ResolvedCharacterProfile {
   guildName?: string;
   itemLevel?: number;
   thumbnailUrl?: string;
+  renderUrl?: string;
   profileUrl?: string;
   equippedWeaponMode?: 'mh-oh' | '2h' | 'dual' | 'ranged';
   mainHandName?: string;
   offHandName?: string;
   equippedItems?: Partial<Record<EquipSlot, EquippedArmoryItem>>;
+  hiddenArmorySlots?: EquipSlot[];
   provider: 'raider-io' | 'blizzard-api';
+  blizzardNote?: string;
 }
 
 export interface CharacterAnchorState {
@@ -290,6 +298,17 @@ export interface SlotAssignment {
   alternatives: TransmogItem[];
 }
 
+export interface ArtDirectionBrief {
+  fantasy: string;
+  silhouette: string;
+  baseColor: string;
+  metalTrim: string;
+  accentGlow: string;
+  forbiddenColors: string[];
+  materialFamily: string;
+  colorAudit?: string;
+}
+
 export interface TransmogApproach {
   id: ApproachType;
   badge: string;
@@ -316,6 +335,7 @@ export interface TransmogApproach {
   wowheadParamsDisplay: string;
   ingameOutfitMacro: string;
   aiCommentary?: string;
+  artDirectionBrief?: ArtDirectionBrief;
   variants?: TransmogApproach[];
 }
 

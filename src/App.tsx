@@ -4,7 +4,10 @@ import { ForgeHeader } from './components/ForgeHeader';
 import { GeminiSettingsModal } from './components/GeminiSettingsModal';
 import { OutfitInspector } from './components/OutfitInspector';
 import { PromptForgeBar } from './components/PromptForgeBar';
-import { InGameModelViewer } from './components/Viewer3D/InGameModelViewer';
+import {
+  InGameModelViewer,
+  type ViewerPreviewMode,
+} from './components/Viewer3D/InGameModelViewer';
 import { WowheadExportPanel } from './components/WowheadExportPanel';
 import { getCatalogSize, loadExpandedDb2Catalog } from './data/itemCatalog';
 import { THEME_PALETTES } from './data/wowMetadata';
@@ -31,6 +34,7 @@ import {
 import type {
   ApproachType,
   CharacterAnchorState,
+  CharacterPosture,
   CharacterReference,
   EquipSlot,
   ForgeResult,
@@ -67,6 +71,9 @@ export function App() {
   const [hideHead, setHideHead] = useState(false);
   const [hideBack, setHideBack] = useState(false);
   const [hiddenSlots, setHiddenSlots] = useState<EquipSlot[]>([]);
+  const [posture, setPosture] = useState<CharacterPosture>('upright');
+  const [preferredViewMode, setPreferredViewMode] = useState<ViewerPreviewMode>('forged');
+  const [viewModeNonce, setViewModeNonce] = useState(0);
 
   const handleToggleHiddenSlot = useCallback((slot: EquipSlot) => {
     setHiddenSlots((prev) =>
@@ -222,7 +229,8 @@ export function App() {
     async (
       ref: CharacterReference,
       promptText: string,
-      overrides?: PromptOverrides
+      overrides?: PromptOverrides,
+      showCurrentOnResolve = false
     ) => {
       armoryAbortRef.current?.abort();
       const controller = new AbortController();
@@ -242,6 +250,10 @@ export function App() {
           reference: ref,
           profile: outcome.profile,
         });
+        if (showCurrentOnResolve) {
+          setPreferredViewMode('current');
+          setViewModeNonce((n) => n + 1);
+        }
         await synthesizeAndMaybeEnhance(promptText, overrides, outcome.profile);
       } else {
         setCharacterAnchor({
@@ -262,6 +274,14 @@ export function App() {
     ) => {
       setStatusNotice(null);
       setIsForging(true);
+      setPreferredViewMode('forged');
+      setViewModeNonce((n) => n + 1);
+
+      if (/\b(hunched|slouched|stooped)\b/i.test(text)) {
+        setPosture('hunched');
+      } else if (/\b(upright|straight[\s-]?back)\b/i.test(text)) {
+        setPosture('upright');
+      }
 
       try {
         // Ensure expanded DB2 catalog has finished loading before synthesizing
@@ -295,7 +315,7 @@ export function App() {
             return;
           }
 
-          await resolveCharacterAnchor(ref, text, overrides);
+          await resolveCharacterAnchor(ref, text, overrides, false);
           return;
         }
 
@@ -347,7 +367,7 @@ export function App() {
         matchedPhrase: `${cleanName} on ${realmName}`,
       };
 
-      resolveCharacterAnchor(ref, promptInputRef.current);
+      resolveCharacterAnchor(ref, promptInputRef.current, undefined, true);
     },
     [resolveCharacterAnchor]
   );
@@ -357,14 +377,14 @@ export function App() {
       const baseRef = characterAnchor.reference;
       if (!baseRef) return;
       const updatedRef: CharacterReference = { ...baseRef, region: newRegion };
-      resolveCharacterAnchor(updatedRef, promptInputRef.current);
+      resolveCharacterAnchor(updatedRef, promptInputRef.current, undefined, true);
     },
     [characterAnchor.reference, resolveCharacterAnchor]
   );
 
   const handleRetryAnchor = useCallback(() => {
     if (!characterAnchor.reference) return;
-    resolveCharacterAnchor(characterAnchor.reference, promptInputRef.current);
+    resolveCharacterAnchor(characterAnchor.reference, promptInputRef.current, undefined, true);
   }, [characterAnchor.reference, resolveCharacterAnchor]);
 
   const handleDetachCharacter = useCallback(() => {
@@ -485,6 +505,8 @@ export function App() {
           onPromptChange={setPromptInput}
           onSubmitPrompt={(text) => runForge(text)}
           parsed={forgeResult.parsed}
+          posture={posture}
+          onOverridePosture={setPosture}
           characterAnchor={characterAnchor}
           onImportCharacter={handleImportCharacter}
           onChangeAnchorRegion={handleChangeAnchorRegion}
@@ -530,6 +552,7 @@ export function App() {
             <InGameModelViewer
               race={forgeResult.parsed.race}
               gender={forgeResult.parsed.gender}
+              posture={posture}
               theme={forgeResult.parsed.primaryTheme}
               slots={displayApproach.slots}
               hideHead={hideHead}
@@ -541,6 +564,8 @@ export function App() {
               conceptTitle={displayApproach.conceptName}
               wowheadUrl={displayApproach.wowheadUrl}
               resolvedCharacter={forgeResult.parsed.resolvedCharacter}
+              preferredViewMode={preferredViewMode}
+              viewModeNonce={viewModeNonce}
             />
 
             <WowheadExportPanel

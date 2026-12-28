@@ -212,11 +212,36 @@ export function OutfitInspector({
           </div>
         )}
 
+        {approach.artDirectionBrief && (
+          <div className="art-brief-card">
+            <div className="art-brief-card__title">
+              <Sparkles size={13} />
+              <strong>Art Direction Brief (Concept → Palette Lock)</strong>
+            </div>
+            <div className="art-brief-card__grid">
+              <span><strong>Base:</strong> {approach.artDirectionBrief.baseColor}</span>
+              <span><strong>Metal Trim:</strong> {approach.artDirectionBrief.metalTrim}</span>
+              <span><strong>Accent / Glow:</strong> {approach.artDirectionBrief.accentGlow}</span>
+              <span><strong>Materials:</strong> {approach.artDirectionBrief.materialFamily}</span>
+            </div>
+            {approach.artDirectionBrief.silhouette && (
+              <p className="art-brief-card__line">
+                <strong>Silhouette:</strong> {approach.artDirectionBrief.silhouette}
+              </p>
+            )}
+            {approach.artDirectionBrief.colorAudit && (
+              <p className="art-brief-card__line">
+                <strong>Color &amp; Metal Audit:</strong> {approach.artDirectionBrief.colorAudit}
+              </p>
+            )}
+          </div>
+        )}
+
         {approach.aiCommentary && (
           <div className="ai-commentary">
             <Sparkles size={15} />
             <div>
-              <strong>Gemini Artificer Critique:</strong> {approach.aiCommentary}
+              <strong>Gemini Art Director Critique:</strong> {approach.aiCommentary}
             </div>
           </div>
         )}
