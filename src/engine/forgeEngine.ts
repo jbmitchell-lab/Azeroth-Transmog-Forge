@@ -992,7 +992,7 @@ function buildApproach2CuratedHybrid(
     c.preferredWeaponSubtypes.length > 0 || c.avoidWeaponSubtypes.length > 0;
 
   for (const slot of VISIBLE_SLOTS) {
-    if (slots[slot]) continue;
+    if (slots[slot] || slot === 'shirt' || slot === 'tabard') continue;
 
     if (slot === 'offHand' && slots.mainHand && isTwoHandedWeapon(slots.mainHand.item)) {
       continue;
@@ -1152,6 +1152,9 @@ function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
 
   const slots = {} as Record<EquipSlot, SlotAssignment>;
   for (const slot of VISIBLE_SLOTS) {
+    if ((slot === 'shirt' || slot === 'tabard') && !bestTier.itemIds[slot]) {
+      continue;
+    }
     if (slot === 'offHand' && slots.mainHand && isTwoHandedWeapon(slots.mainHand.item)) {
       continue;
     }

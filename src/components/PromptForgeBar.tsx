@@ -15,6 +15,11 @@ import {
 } from 'lucide-react';
 import { CLASSES, RACES } from '../data/wowMetadata';
 import { POPULAR_REALMS } from '../data/wowRealms';
+import {
+  getSavedCharacters,
+  removeSavedCharacter,
+  type SavedCharacterSummary,
+} from '../engine/armoryClient';
 import type {
   CharacterAnchorState,
   ParsedPrompt,
@@ -76,6 +81,10 @@ export function PromptForgeBar({
   const [charNameInput, setCharNameInput] = useState('');
   const [realmInput, setRealmInput] = useState('Moon Guard');
   const [regionInput, setRegionInput] = useState<WowRegion>('us');
+  const [removedKeys, setRemovedKeys] = useState<string[]>([]);
+  const savedChars: SavedCharacterSummary[] = getSavedCharacters().filter(
+    (c) => !removedKeys.includes(c.key)
+  );
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -213,6 +222,48 @@ export function PromptForgeBar({
               Cancel
             </button>
           </div>
+
+          {savedChars.length > 0 && (
+            <div className="saved-roster">
+              <span className="saved-roster__label">Recent / Saved Characters:</span>
+              <div className="saved-roster__list">
+                {savedChars.map((sc) => (
+                  <div key={sc.key} className="saved-char-chip">
+                    <button
+                      type="button"
+                      className="saved-char-chip__select"
+                      onClick={() => {
+                        onImportCharacter(sc.name, sc.realmName, sc.region);
+                        setImportOpen(false);
+                      }}
+                    >
+                      {sc.thumbnailUrl && (
+                        <img src={sc.thumbnailUrl} alt="" className="saved-char-chip__avatar" />
+                      )}
+                      <span>
+                        <strong>{sc.name}</strong> · {sc.realmName} ({sc.region.toUpperCase()})
+                      </span>
+                      <span className="saved-char-chip__meta">
+                        {sc.className}
+                        {sc.itemLevel ? ` · ${sc.itemLevel}` : ''}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="saved-char-chip__remove"
+                      title="Remove from recent characters"
+                      onClick={() => {
+                        removeSavedCharacter(sc.key);
+                        setRemovedKeys((prev) => [...prev, sc.key]);
+                      }}
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </form>
       )}
 
@@ -234,8 +285,7 @@ export function PromptForgeBar({
                     {characterAnchor.reference.region.toUpperCase()})…
                   </strong>
                   <span className="character-anchor__sub">
-                    Querying Raider.IO public Armory for race, body type, class, active spec &amp;
-                    equipped weapon layout
+                    Querying Armory for race, body type, class, active spec &amp; equipped gear
                   </span>
                 </div>
               </div>
@@ -269,7 +319,10 @@ export function PromptForgeBar({
                 <div className="character-anchor__info">
                   <div className="character-anchor__headline">
                     <span className="mode-pill mode-pill--anchored">
-                      <UserCheck size={11} /> Armory Anchored
+                      <UserCheck size={11} />{' '}
+                      {characterAnchor.profile.provider === 'blizzard-api'
+                        ? 'Blizzard Active Transmog'
+                        : 'Raider.IO Armory'}
                     </span>
                     <strong className="character-anchor__title">
                       {characterAnchor.profile.name} · {characterAnchor.profile.realmName} (

@@ -5,6 +5,8 @@ export type EquipSlot =
   | 'shoulder'
   | 'back'
   | 'chest'
+  | 'shirt'
+  | 'tabard'
   | 'wrist'
   | 'hands'
   | 'waist'
@@ -160,6 +162,11 @@ export interface TransmogItem {
     emissiveHex: string;
     colorFamily?: string;
     paletteHsl?: number[];
+    silhouette?: string;
+    material?: string;
+    bulkiness?: 'minimal' | 'medium' | 'bulky';
+    glowLevel?: 'none' | 'subtle' | 'heavy';
+    vibeTags?: string[];
     metalness: number;
     roughness: number;
     shoulderStyle?: ShoulderGeometryStyle;
@@ -204,6 +211,9 @@ export interface EquippedArmoryItem {
   icon?: string;
   itemLevel?: number;
   bonusId?: number;
+  displayId?: number;
+  inventoryType?: number;
+  isTransmog?: boolean;
 }
 
 export interface ResolvedCharacterProfile {

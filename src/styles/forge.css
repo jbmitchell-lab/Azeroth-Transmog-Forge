@@ -2586,3 +2586,90 @@ body::after {
   font-size: 0.72rem;
   color: #94a3b8;
 }
+
+/* =========================================================================
+   Recent / Saved Character Roster Switcher & Settings Divider
+   ========================================================================= */
+.saved-roster {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.saved-roster__label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+}
+
+.saved-roster__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.saved-char-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 168, 83, 0.28);
+  background: rgba(20, 24, 34, 0.9);
+  overflow: hidden;
+}
+
+.saved-char-chip__select {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border: none;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.saved-char-chip__select:hover {
+  background: rgba(212, 168, 83, 0.14);
+}
+
+.saved-char-chip__avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.saved-char-chip__meta {
+  color: #94a3b8;
+  font-size: 0.72rem;
+}
+
+.saved-char-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 7px;
+  align-self: stretch;
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.saved-char-chip__remove:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+.modal-divider {
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  margin: 14px 0;
+}

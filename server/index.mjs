@@ -208,6 +208,19 @@ try {
   console.warn('[Forge Server] Failed to load expandedDb2Catalog.json:', err.message);
 }
 
+// Load full Blizzard Retail itemId -> [inventoryType, displayId] index (127k+ items)
+// so 100% of any character's currently equipped or transmogged gear renders in 3D.
+let itemDisplayIndex = {};
+const displayIndexPath = path.join(ROOT, 'server', 'data', 'itemDisplayIndex.json');
+try {
+  if (fs.existsSync(displayIndexPath)) {
+    itemDisplayIndex = JSON.parse(fs.readFileSync(displayIndexPath, 'utf-8'));
+    console.log(`[Forge Server] Indexed ${Object.keys(itemDisplayIndex).length} Blizzard item display IDs.`);
+  }
+} catch (err) {
+  console.warn('[Forge Server] Failed to load itemDisplayIndex.json:', err.message);
+}
+
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
@@ -221,8 +234,174 @@ app.get('/api/health', (_req, res) => {
     modelViewerProxy: true,
     tooltipProxy: true,
     serverGeminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    serverBlizzardConfigured: Boolean(
+      process.env.BLIZZARD_CLIENT_ID?.trim() && process.env.BLIZZARD_CLIENT_SECRET?.trim()
+    ),
     expandedCatalogCount: expandedCatalog.length,
+    fullDisplayIndexCount: Object.keys(itemDisplayIndex).length,
   });
+});
+
+// =========================================================================
+// 1b. Full Blizzard Item ID -> [inventoryType, displayId] Resolver
+// =========================================================================
+app.post('/api/resolve-displays', (req, res) => {
+  const ids = Array.isArray(req.body?.itemIds) ? req.body.itemIds.slice(0, 60) : [];
+  const displays = {};
+  for (const raw of ids) {
+    const key = String(Number(raw));
+    if (itemDisplayIndex[key]) {
+      displays[key] = itemDisplayIndex[key];
+    }
+  }
+  res.json({ ok: true, displays });
+});
+
+// =========================================================================
+// 1c. Official Blizzard Battle.net Profile API (True Active In-Game Transmog!)
+// =========================================================================
+const bnetTokenCache = new Map(); // clientId -> { token, expiresAt }
+
+async function getBlizzardAccessToken(clientId, clientSecret) {
+  const cached = bnetTokenCache.get(clientId);
+  if (cached && Date.now() < cached.expiresAt - 60000) {
+    return cached.token;
+  }
+  const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+  const resp = await fetch('https://oauth.battle.net/token', {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${basic}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: 'grant_type=client_credentials',
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!resp.ok) {
+    const txt = await resp.text().catch(() => '');
+    throw new Error(`Battle.net OAuth HTTP ${resp.status}: ${txt.slice(0, 120)}`);
+  }
+  const data = await resp.json();
+  if (!data?.access_token) throw new Error('Battle.net OAuth returned no token');
+  bnetTokenCache.set(clientId, {
+    token: data.access_token,
+    expiresAt: Date.now() + Number(data.expires_in || 3600) * 1000,
+  });
+  return data.access_token;
+}
+
+const BNET_SLOT_MAP = {
+  HEAD: 'head',
+  SHOULDER: 'shoulder',
+  BACK: 'back',
+  CHEST: 'chest',
+  SHIRT: 'shirt',
+  TABARD: 'tabard',
+  WRIST: 'wrist',
+  HANDS: 'hands',
+  WAIST: 'waist',
+  LEGS: 'legs',
+  FEET: 'feet',
+  MAIN_HAND: 'mainHand',
+  OFF_HAND: 'offHand',
+};
+
+app.post('/api/armory/blizzard', async (req, res) => {
+  const clientId =
+    (typeof req.headers['x-blizzard-client-id'] === 'string'
+      ? req.headers['x-blizzard-client-id'].trim()
+      : '') || (process.env.BLIZZARD_CLIENT_ID || '').trim();
+  const clientSecret =
+    (typeof req.headers['x-blizzard-client-secret'] === 'string'
+      ? req.headers['x-blizzard-client-secret'].trim()
+      : '') || (process.env.BLIZZARD_CLIENT_SECRET || '').trim();
+
+  if (!clientId || !clientSecret) {
+    res.status(400).json({ error: 'Blizzard API credentials not configured.' });
+    return;
+  }
+
+  const name = String(req.body?.name || '').trim().toLowerCase();
+  const realmSlug = String(req.body?.realmSlug || '').trim().toLowerCase();
+  const region = ['us', 'eu', 'kr', 'tw'].includes(String(req.body?.region || '').toLowerCase())
+    ? String(req.body.region).toLowerCase()
+    : 'us';
+
+  if (!name || !realmSlug) {
+    res.status(400).json({ error: 'Missing character name or realmSlug' });
+    return;
+  }
+
+  try {
+    const token = await getBlizzardAccessToken(clientId, clientSecret);
+    const ns = `profile-${region}`;
+    const base = `https://${region}.api.blizzard.com/profile/wow/character/${encodeURIComponent(
+      realmSlug
+    )}/${encodeURIComponent(name)}`;
+    const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
+
+    const [profRes, eqRes, mediaRes] = await Promise.all([
+      fetch(`${base}?namespace=${ns}&locale=en_US`, { headers, signal: AbortSignal.timeout(12000) }),
+      fetch(`${base}/equipment?namespace=${ns}&locale=en_US`, { headers, signal: AbortSignal.timeout(12000) }),
+      fetch(`${base}/character-media?namespace=${ns}&locale=en_US`, { headers, signal: AbortSignal.timeout(12000) }).catch(() => null),
+    ]);
+
+    if (!profRes.ok) {
+      res.status(profRes.status).json({ error: `Blizzard Armory returned HTTP ${profRes.status}` });
+      return;
+    }
+
+    const prof = await profRes.json();
+    const eq = eqRes.ok ? await eqRes.json() : { equipped_items: [] };
+    const media = mediaRes && mediaRes.ok ? await mediaRes.json().catch(() => null) : null;
+
+    const equippedItems = {};
+    for (const item of eq.equipped_items || []) {
+      const slotKey = BNET_SLOT_MAP[item?.slot?.type];
+      if (!slotKey) continue;
+      // Prefer active in-game transmog appearance item ID when transmogged!
+      const transmogId = item?.transmog?.item?.id;
+      const effectiveId = Number(transmogId || item?.item?.id || 0);
+      if (!effectiveId) continue;
+      const disp = itemDisplayIndex[String(effectiveId)];
+      equippedItems[slotKey] = {
+        itemId: effectiveId,
+        name: item?.transmog?.item?.name || item?.name || `Item #${effectiveId}`,
+        itemLevel: item?.level?.value,
+        displayId: disp ? disp[1] : undefined,
+        inventoryType: disp ? disp[0] : undefined,
+        isTransmog: Boolean(transmogId),
+      };
+    }
+
+    const avatarAsset = (media?.assets || []).find((a) => a.key === 'avatar')?.value;
+    res.json({
+      ok: true,
+      profile: {
+        name: prof.name,
+        realmName: prof.realm?.name || realmSlug,
+        realmSlug: prof.realm?.slug || realmSlug,
+        region,
+        raceName: prof.race?.name || 'Human',
+        raceId: Number(prof.race?.id || 1),
+        gender: prof.gender?.type === 'FEMALE' ? 1 : 0,
+        className: prof.character_class?.name || 'Shaman',
+        classId: Number(prof.character_class?.id || 7),
+        activeSpecName: prof.active_spec?.name || 'Elemental',
+        faction: prof.faction?.type === 'HORDE' ? 'Horde' : 'Alliance',
+        guildName: prof.guild?.name || undefined,
+        itemLevel: prof.equipped_item_level || undefined,
+        thumbnailUrl: avatarAsset || undefined,
+        profileUrl: `https://worldofwarcraft.blizzard.com/en-us/character/${region}/${realmSlug}/${encodeURIComponent(name)}`,
+        equippedItems,
+        provider: 'blizzard-api',
+      },
+    });
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : 'Blizzard API lookup failed',
+    });
+  }
 });
 
 // =========================================================================
@@ -582,23 +761,47 @@ function buildTargetedCandidatesForSlot(slot, clientCandidates, stage1, ctx) {
         if (matchesAvoid) s -= 65;
       }
 
-      const hay = `${item.name} ${item.setName || ''} ${(item.tags || []).join(' ')}`.toLowerCase();
+      const hay = `${item.name} ${item.setName || ''} ${(item.tags || []).join(' ')} ${item.visual?.silhouette || ''} ${item.visual?.material || ''} ${(item.visual?.vibeTags || []).join(' ')}`.toLowerCase();
       for (const kw of keywords) {
-        if (kw.length >= 3 && hay.includes(kw)) s += 14;
+        if (kw.length >= 3 && hay.includes(kw)) s += 16;
       }
-      if (stage1.preferMinimalGlow && item.visual?.hasAnimatedFx) s -= 15;
+
+      // Structured visual-attribute matching (silhouette, material, bulkiness, glow, vibes)
+      if (slot === 'head' && stage1.headSilhouette && item.visual?.silhouette) {
+        if (item.visual.silhouette.toLowerCase().includes(String(stage1.headSilhouette).toLowerCase())) {
+          s += 42;
+        }
+      }
+      if (stage1.material && item.visual?.material) {
+        if (item.visual.material.toLowerCase().includes(String(stage1.material).toLowerCase())) {
+          s += 24;
+        }
+      }
+      if (stage1.shoulderBulk && slot === 'shoulder' && item.visual?.bulkiness === stage1.shoulderBulk) {
+        s += 26;
+      }
+      if (stage1.glowLevel && item.visual?.glowLevel === stage1.glowLevel) {
+        s += 18;
+      }
+      if (Array.isArray(stage1.vibeTags) && Array.isArray(item.visual?.vibeTags)) {
+        for (const v of stage1.vibeTags) {
+          if (item.visual.vibeTags.includes(String(v).toLowerCase())) s += 26;
+        }
+      }
+
+      if (stage1.preferMinimalGlow && (item.visual?.hasAnimatedFx || item.visual?.glowLevel === 'heavy')) s -= 22;
       if (item.raceRestriction?.includes(ctx.raceId)) s += 14;
 
       return { item, score: s };
     })
     .sort((a, b) => b.score - a.score);
 
-  // Pick top 10 diverse items per slot (avoiding 10 items from the exact same set)
+  // Pick top 24 diverse visually matched items per slot so Gemini has rich visual optionality
   const picked = [];
   const expCounts = new Map();
   for (const { item } of scored) {
     const ec = expCounts.get(item.expansion) || 0;
-    if (ec >= 4 && picked.length >= 5) continue;
+    if (ec >= 6 && picked.length >= 12) continue;
     expCounts.set(item.expansion, ec + 1);
     picked.push({
       id: item.id,
@@ -611,9 +814,13 @@ function buildTargetedCandidatesForSlot(slot, clientCandidates, stage1, ctx) {
       weapon: item.weaponSubtype || null,
       color: item.visual?.colorFamily || null,
       hex: item.visual?.primaryHex || null,
-      themes: item.themes,
+      silhouette: item.visual?.silhouette || null,
+      material: item.visual?.material || null,
+      bulk: item.visual?.bulkiness || null,
+      glow: item.visual?.glowLevel || null,
+      vibe: item.visual?.vibeTags || [],
     });
-    if (picked.length >= 12) break;
+    if (picked.length >= 24) break;
   }
 
   return picked;
@@ -639,20 +846,25 @@ app.post('/api/ai/forge', async (req, res) => {
   }
 
   try {
-    // STAGE 1: Deep comprehension of natural-language prompt -> structured constraints + Creative Brief
+    // STAGE 1: Deep comprehension of natural-language prompt -> structured visual spec + Creative Brief
     const stage1System = `You are the Master Transmog Director for World of Warcraft. Analyze the player's transmog prompt carefully so NOTHING is lost in translation.
 Return JSON ONLY with this exact schema:
 {
   "creativeBrief": "2 crisp sentences capturing the exact mood, silhouette, material finish, color story, and cultural vibe requested.",
   "primaryTheme": "ONLY if explicitly elemental (lightning, fire, void, frost, light, fel, nature, arcane, iron), otherwise null",
   "secondaryTheme": "one of those 9 themes or null",
+  "headSilhouette": "desired headpiece shape if mentioned (e.g. 'pirate hat', 'hood', 'crown', 'mask', 'horned', 'full helmet'), otherwise null",
+  "shoulderBulk": "one of: minimal, medium, bulky, or null",
+  "material": "desired material if mentioned (e.g. 'forged metal', 'leather', 'cloth', 'bone', 'fur', 'crystal'), otherwise null",
+  "glowLevel": "one of: none, subtle, heavy, or null",
+  "vibeTags": ["subset of: pirate, royal, tribal, knight, necrotic, gothic, angelic, viking, ranger, demonic, draconic, cosmic, weathered, steampunk"],
   "avoidRobeOrKilt": boolean,
   "preferRobeOrKilt": boolean,
   "preferredWeaponSubtypes": ["subset of: 1h-axe, 2h-axe, 1h-mace, 2h-mace, 1h-sword, 2h-sword, staff, polearm, dagger, fist, warglaive, bow, gun, crossbow, shield, offhand-frill"],
   "avoidWeaponSubtypes": ["same vocabulary if player explicitly rejected a weapon type"],
   "hideHeadRequested": boolean,
   "hideBackRequested": boolean,
-  "hiddenSlots": ["subset of: head, shoulder, back, chest, wrist, hands, waist, feet — include any slot the player asked to hide or not show (e.g. 'do not show his shoulders' -> ['shoulder'])"],
+  "hiddenSlots": ["subset of: head, shoulder, back, chest, shirt, tabard, wrist, hands, waist, feet — include any slot the player asked to hide or not show (e.g. 'do not show his shoulders' -> ['shoulder'])"],
   "obtainableOnly": boolean,
   "preferMinimalGlow": boolean,
   "colorKeywords": ["up to 5 lowercase single words e.g. charcoal, bronze, crimson, teal, gold, silver, emerald, bone"],

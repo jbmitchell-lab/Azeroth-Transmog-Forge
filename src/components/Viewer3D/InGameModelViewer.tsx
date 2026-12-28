@@ -61,6 +61,8 @@ const FALLBACK_INV_BY_SLOT: Record<EquipSlot, number> = {
   shoulder: 3,
   back: 16,
   chest: 5,
+  shirt: 4,
+  tabard: 19,
   wrist: 9,
   hands: 10,
   waist: 6,
@@ -120,6 +122,8 @@ export function InGameModelViewer({
       'shoulder',
       'back',
       'chest',
+      'shirt',
+      'tabard',
       'wrist',
       'hands',
       'waist',
@@ -136,11 +140,13 @@ export function InGameModelViewer({
         const eq = resolvedCharacter.equippedItems[slot];
         if (!eq) continue;
         const dbItem = getItemById(eq.itemId);
-        if (!dbItem?.displayId) continue;
+        const displayId = eq.displayId ?? dbItem?.displayId;
+        if (!displayId) continue;
         const invType =
-          dbItem.inventoryType ??
-          (slot === 'chest' && dbItem.visual.isRobe ? 20 : FALLBACK_INV_BY_SLOT[slot]);
-        pairs.push([invType, dbItem.displayId]);
+          eq.inventoryType ??
+          dbItem?.inventoryType ??
+          (slot === 'chest' && dbItem?.visual.isRobe ? 20 : FALLBACK_INV_BY_SLOT[slot]);
+        pairs.push([invType, displayId]);
       }
       return pairs;
     }

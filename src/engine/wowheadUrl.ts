@@ -71,7 +71,8 @@ const SLOT_TO_WOWHEAD_ROOM: Record<EquipSlot, number> = {
   shoulder: 2,
   back: 3,
   chest: 4,
-  // 5 = shirt, 6 = tabard
+  shirt: 5,
+  tabard: 6,
   wrist: 7,
   hands: 8,
   waist: 9,
@@ -227,6 +228,8 @@ export function buildIngameOutfitMacro(
     'shoulder',
     'back',
     'chest',
+    'shirt',
+    'tabard',
     'wrist',
     'hands',
     'waist',

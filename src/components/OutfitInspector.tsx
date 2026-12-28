@@ -227,7 +227,15 @@ export function OutfitInspector({
         {SLOT_ORDER.map((meta) => {
           const assignment = approach.slots[meta.slot];
           if (!assignment) {
-            if (meta.slot !== 'offHand') return null;
+            if (meta.slot !== 'offHand' && meta.slot !== 'shirt' && meta.slot !== 'tabard') {
+              return null;
+            }
+            const emptyHint =
+              meta.slot === 'shirt'
+                ? 'Optional undershirt — click to choose a shirt from the database.'
+                : meta.slot === 'tabard'
+                  ? 'Optional tabard — click to choose a guild, faction, or cosmetic tabard from the database.'
+                  : 'No off-hand or shield equipped — click to choose a shield, off-hand, or 1H weapon from the database.';
             return (
               <article
                 key={meta.slot}
@@ -261,10 +269,10 @@ export function OutfitInspector({
                     <div className="slot-row__identity">
                       <div className="slot-row__meta-line">
                         <span className="slot-label">{meta.label}</span>
-                        <span className="era-tag">Empty</span>
+                        <span className="era-tag">Optional / Empty</span>
                       </div>
                       <div className="slot-row__source-line">
-                        <span>No off-hand or shield equipped — click to choose a shield, off-hand, or 1H weapon from the database.</span>
+                        <span>{emptyHint}</span>
                       </div>
                     </div>
                   </div>

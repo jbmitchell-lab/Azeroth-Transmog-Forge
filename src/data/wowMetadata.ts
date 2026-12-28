@@ -992,6 +992,8 @@ export const SLOT_ORDER: SlotDisplayMeta[] = [
   { slot: 'shoulder', label: 'Shoulders', wowSlotId: 3, attachmentNode: 'ATT_SHOULDERS', priorityWeight: 1.5 },
   { slot: 'back', label: 'Back / Cloak', wowSlotId: 15, attachmentNode: 'ATT_BACK', priorityWeight: 0.9 },
   { slot: 'chest', label: 'Chest', wowSlotId: 5, attachmentNode: 'ATT_TORSO', priorityWeight: 1.3 },
+  { slot: 'shirt', label: 'Shirt', wowSlotId: 4, attachmentNode: 'ATT_TORSO', priorityWeight: 0.4 },
+  { slot: 'tabard', label: 'Tabard', wowSlotId: 19, attachmentNode: 'ATT_TORSO', priorityWeight: 0.7 },
   { slot: 'wrist', label: 'Wrists', wowSlotId: 9, attachmentNode: 'ATT_WRISTS', priorityWeight: 0.6 },
   { slot: 'hands', label: 'Hands', wowSlotId: 10, attachmentNode: 'ATT_HANDS', priorityWeight: 1.0 },
   { slot: 'waist', label: 'Waist', wowSlotId: 6, attachmentNode: 'ATT_WAIST', priorityWeight: 1.0 },
