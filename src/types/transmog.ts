@@ -134,6 +134,92 @@ export interface ItemSourceMeta {
   seasonNote?: string;        // Extra context for Trading Post, Timewalking, Legacy/Unobtainable
 }
 
+export type ItemTierClass =
+  | 'pve-tier'
+  | 'pvp-gladiator'
+  | 'pvp-elite'
+  | 'artifact'
+  | 'legendary'
+  | 'heritage'
+  | 'trading-post'
+  | 'holiday-novelty'
+  | 'cosmetic-ensemble'
+  | 'dungeon-world';
+
+export interface ItemProvenance {
+  tierClass: ItemTierClass;
+  expansion: ExpansionId;
+  setFamilyId?: string;
+  difficultyVariant?: 'LFR' | 'Normal' | 'Heroic' | 'Mythic' | 'Gladiator' | 'Elite' | 'Base';
+  specialNotes?: string;
+}
+
+export type MetalFinishType =
+  | 'none'
+  | 'matte-dark-iron'
+  | 'weathered-steel'
+  | 'polished-chrome'
+  | 'oxidized-teal-steel'
+  | 'dull-bronze'
+  | 'bright-gold'
+  | 'copper';
+
+export interface RichVisualSpec {
+  dominantColors: string[];
+  trimAndAccents: string[];
+  metalFinish: MetalFinishType;
+  saturation: 'muted' | 'rich' | 'vivid';
+  colorTemperature: 'warm' | 'cool' | 'neutral' | 'mixed';
+  glow: {
+    level: 'none' | 'subtle' | 'heavy';
+    color: string | null;
+    location: string | null;
+  };
+  particleFx:
+    | 'none'
+    | 'sparks / lightning'
+    | 'flames / embers'
+    | 'smoke / shadow'
+    | 'dripping / ooze'
+    | 'floating runes / orbs'
+    | 'petals / leaves';
+  readsAsWeight?:
+    | 'cloth / fabric'
+    | 'leather / hide'
+    | 'chainmail / scale'
+    | 'heavy plate metal'
+    | 'fur / bone / primal'
+    | 'accessory / eyewear';
+  readsAsForm?: string;
+  primaryMaterial: string;
+  secondaryMaterials: string[];
+  materialMismatchNote?: string;
+  ornateness: 'plain / utilitarian' | 'moderately detailed' | 'ornate / ceremonial' | 'extreme / monstrous';
+  bulkiness: 'minimal' | 'moderate' | 'bulky' | 'oversized';
+  coverage: 'minimal / exposed' | 'fitted' | 'full armor' | 'flowing robe / kilt';
+  silhouette: string;
+  layeringAndClipping?: {
+    chestLength?: 'cropped' | 'standard' | 'long coat' | 'full robe';
+    hidesHairOrBeard?: boolean;
+  };
+  visualArchetype: string;
+  culturalMotif: string;
+  wearAndTear: 'pristine / ceremonial' | 'clean / standard' | 'weathered / battle-worn' | 'tattered / ragged';
+  tone: 'serious / grounded' | 'high-fantasy / heroic' | 'dark / menacing' | 'whimsical / novelty / silly';
+  weaponRole?:
+    | 'martial weapon'
+    | 'caster staff / focus'
+    | 'tool / improvised'
+    | 'ceremonial / ornate'
+    | 'trophy / monster-part'
+    | 'novelty / joke';
+  asymmetric: boolean;
+  skinExposure: 'none / covered' | 'arms / midriff' | 'heavy / revealing';
+  visualSummary: string;
+  notableDetails: string[];
+  matchingGuidance: string;
+}
+
 export interface TransmogItem {
   id: number;                 // Verified Blizzard Item ID
   bonusId?: number;           // Optional Wowhead difficulty/recolor bonus ID (e.g., 3563 = ToS Mythic)
@@ -155,6 +241,7 @@ export interface TransmogItem {
   isLowPolyWarning?: boolean;
   lowPolyNote?: string;
   source: ItemSourceMeta;
+  provenance?: ItemProvenance;
   modernAlternativeId?: number; // If legacy/unobtainable or low-poly, points to active modern high-poly swap
   visual: {
     primaryHex: string;
@@ -170,6 +257,9 @@ export interface TransmogItem {
     metalTrim?: 'gold' | 'silver' | 'bronze' | 'dark-iron' | 'copper' | 'none';
     metalWarmth?: 'warm' | 'cool' | 'neutral';
     accentColor?: string;
+    subdued?: boolean;
+    visualNote?: string;
+    visionVerified?: boolean;
     metalness: number;
     roughness: number;
     shoulderStyle?: ShoulderGeometryStyle;
@@ -180,6 +270,7 @@ export interface TransmogItem {
     hasAnimatedFx?: boolean;
     fxDescription?: string;
   };
+  richVisual?: RichVisualSpec;
   tags: string[];
 }
 

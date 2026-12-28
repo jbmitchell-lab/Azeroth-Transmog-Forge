@@ -375,6 +375,12 @@ function extractPromptConstraints(
       }
     }
   }
+  if (
+    preferSet.size === 0 &&
+    /\b(2h(?:\s+weapons?)?|two[\s-]?handed(?:\s+weapons?)?)\b/i.test(positiveWeaponText)
+  ) {
+    preferSet.add('2h-weapon');
+  }
 
   // Detect natural-language hide-slot directives across ALL hideable WoW transmog slots
   // e.g. "do not show his shoulders", "don't show helm", "no cloak", "without gloves", "barefoot", "shirtless"
@@ -450,7 +456,7 @@ function extractPromptConstraints(
     );
 
   const preferMinimalGlow =
-    /\b(minimal|minimalist|subtle|grounded|low[\s-]glow|no\s+glow|low[\s-]fantasy|realistic|gritty|weathered|tactical|understated|clean|sleek)\b/i.test(
+    /\b(minimal|minimalist|subtle|subdued|simple|plain|muted|grounded|low[\s-]glow|no\s+glow|low[\s-]fantasy|realistic|gritty|grizzled|veteran|weathered|rugged|tactical|understated|clean|sleek)\b/i.test(
       lower
     );
 

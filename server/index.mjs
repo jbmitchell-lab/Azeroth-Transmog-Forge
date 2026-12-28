@@ -208,14 +208,25 @@ const compactCatalogByArmorType = {
   Plate: '',
 };
 const COMPACT_HEADER =
-  'id|slot|name|baseHex|trimHex|glowHex|color|metalTrim|accent|silhouette|material|bulk|glow|vibes|set|exp|fid|avail|wpn';
+  'id|slot|name|baseHex|trimHex|glowHex|color|metalFinish|accent|silhouette|material|bulk|glow|vibes|set|exp|tier|fid|avail|wpn|vis';
 
 function formatCompactCatalogRow(item) {
   const v = item.visual || {};
+  const rv = item.richVisual || null;
   const s = item.source || {};
+  const prov = item.provenance || {};
   const vibes = Array.isArray(v.vibeTags) ? v.vibeTags.slice(0, 3).join(',') : '';
   const name = String(item.name || '').replace(/\|/g, '/');
   const setName = String(item.setName || '').replace(/\|/g, '/');
+  const metalCol = rv ? rv.metalFinish : (v.metalTrim || '');
+  const matCol = rv
+    ? `${rv.readsAsWeight || rv.readsAsForm || rv.primaryMaterial}${rv.weaponRole ? `(${rv.weaponRole})` : ''}`
+    : (v.material || '');
+  const visNote = rv
+    ? `[2x2:${rv.ornateness},${rv.wearAndTear},${rv.tone},sat=${rv.saturation}] ${String(rv.visualSummary || '').replace(/\|/g, '/')} Match: ${String(rv.matchingGuidance || '').replace(/\|/g, '/')}`
+    : v.visionVerified
+      ? `[VERIFIED${v.subdued ? ',SUBDUED' : ''}] ${String(v.visualNote || '').replace(/\|/g, '/')}`
+      : '';
   return [
     item.id,
     item.slot,
@@ -224,18 +235,20 @@ function formatCompactCatalogRow(item) {
     v.secondaryHex || '',
     v.emissiveHex || '',
     v.colorFamily || '',
-    v.metalTrim || '',
+    metalCol,
     v.accentColor || '',
-    v.silhouette || '',
-    v.material || '',
-    v.bulkiness || '',
+    rv ? rv.silhouette : (v.silhouette || ''),
+    matCol,
+    rv ? rv.bulkiness : (v.bulkiness || ''),
     v.glowLevel || '',
     vibes,
     setName,
     item.expansion || '',
+    prov.tierClass || '',
     item.fidelityScore || 90,
     s.category || 'obtainable',
     item.weaponSubtype || '',
+    visNote,
   ].join('|');
 }
 

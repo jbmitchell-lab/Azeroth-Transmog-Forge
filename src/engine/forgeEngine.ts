@@ -71,6 +71,9 @@ function matchesWeaponSubtype(item: TransmogItem, targets: string[]): boolean {
   const hay = `${sub} ${item.name} ${item.tags.join(' ')}`.toLowerCase();
   return targets.some((t) => {
     const clean = t.toLowerCase();
+    if (clean === '2h-weapon') {
+      return isTwoHandedWeapon(item);
+    }
     if (sub && (sub === clean || sub.endsWith(`-${clean}`) || clean.endsWith(`-${sub}`))) {
       return true;
     }
@@ -163,6 +166,7 @@ interface AnchorPalette {
   hsl?: number[];
   metalTrim?: 'gold' | 'silver' | 'bronze' | 'dark-iron' | 'copper' | 'none';
   metalWarmth?: 'warm' | 'cool' | 'neutral';
+  metalFinish?: import('../types/transmog').MetalFinishType;
   accentColor?: string;
 }
 
@@ -242,6 +246,7 @@ function makeAnchorPalette(item: TransmogItem): AnchorPalette {
     hsl: item.visual.paletteHsl,
     metalTrim: item.visual.metalTrim,
     metalWarmth: item.visual.metalWarmth,
+    metalFinish: item.richVisual?.metalFinish,
     accentColor: item.visual.accentColor,
   };
 }
@@ -388,7 +393,81 @@ function scoreItem(
     score += 10;
   }
 
-  // 3. Racial Heritage & Signature Class Identity Bonus
+  // 3. Vision-Verified Ground Truth & Rich Visual Spec Discipline
+  if (item.visual.visionVerified) {
+    score += 52;
+  }
+  const rv = item.richVisual;
+  if (rv) {
+    score += 36; // High-res 2x2 close-up verified spec bonus
+    const rawLower = parsed.rawPrompt.toLowerCase();
+    const wantsNovelty = /\b(silly|funny|joke|goofy|whimsical|novelty|holiday|meme|ridiculous)\b/i.test(rawLower);
+    if (rv.tone === 'whimsical / novelty / silly' && !wantsNovelty) {
+      score -= 130;
+    }
+
+    // Exact metalFinish lock against anchor (stops oxidized-teal-steel / chrome / matte-dark-iron clashes!)
+    const aFinish = options?.anchorPalette?.metalFinish;
+    if (aFinish && aFinish !== 'none' && rv.metalFinish !== 'none') {
+      if (rv.metalFinish === aFinish) {
+        score += 34;
+      } else if (
+        (aFinish === 'matte-dark-iron' && rv.metalFinish === 'dull-bronze') ||
+        (aFinish === 'dull-bronze' && rv.metalFinish === 'matte-dark-iron')
+      ) {
+        score += 12; // Matte dark iron + subtle dull bronze pair cleanly on veteran gear
+      } else {
+        score -= 42;
+      }
+    }
+
+    if (c.preferMinimalGlow) {
+      if (rv.saturation === 'muted') score += 34;
+      else if (rv.saturation === 'vivid') score -= 65;
+
+      if (rv.ornateness === 'plain / utilitarian') score += 34;
+      else if (rv.ornateness === 'ornate / ceremonial') score -= 45;
+      else if (rv.ornateness === 'extreme / monstrous') score -= 85;
+
+      if (rv.wearAndTear === 'weathered / battle-worn' || rv.wearAndTear === 'tattered / ragged') {
+        score += 24;
+      }
+      if (rv.particleFx !== 'none') {
+        score -= 80;
+      }
+      // For feet: when user asks for simple / no heavy boots, prefer leather/low-profile over heavy plate sabatons
+      if (item.slot === 'feet') {
+        if (rv.readsAsWeight === 'leather / hide' && rv.bulkiness === 'minimal') score += 42;
+        else if (rv.readsAsWeight === 'heavy plate metal') score -= 60;
+      }
+    }
+
+    // Weapon role matching (martial vs tool/improvised vs caster staff vs novelty)
+    if (rv.weaponRole && (item.slot === 'mainHand' || item.slot === 'offHand')) {
+      const wantsTool = /\b(tool|sledgehammer|shovel|pickaxe|wrench|smith|miner|worker|torch)\b/i.test(rawLower);
+      const wantsMartial = /\b(dangerous|veteran|warrior|brawler|fighter|brutal|soldier|knight|blade|sword|axe)\b/i.test(rawLower);
+      const wantsStaff = /\b(staff|stave|caster|wizard|mage)\b/i.test(rawLower);
+      if (wantsTool && rv.weaponRole === 'tool / improvised') score += 50;
+      else if (!wantsTool && rv.weaponRole === 'tool / improvised') score -= 18;
+
+      if (wantsMartial && rv.weaponRole === 'martial weapon') score += 45;
+      if (wantsMartial && !wantsStaff && rv.weaponRole === 'caster staff / focus') score -= 32;
+    }
+  }
+
+  if (c.preferMinimalGlow) {
+    if (item.visual.subdued === true) score += 78;
+    else if (item.visual.visionVerified && item.visual.subdued === false) score -= 95;
+
+    if (item.visual.glowLevel === 'none') score += 32;
+    else if (item.visual.glowLevel === 'subtle') score -= 45;
+    else if (item.visual.glowLevel === 'heavy') score -= 140;
+
+    if (item.visual.bulkiness === 'minimal') score += 26;
+    else if (item.visual.bulkiness === 'bulky') score -= 55;
+  }
+
+  // Racial Heritage & Signature Class Identity Bonus
   if (item.raceRestriction?.includes(parsed.race.id)) {
     score += 16;
   }
@@ -396,7 +475,7 @@ function scoreItem(
     score += 8;
   }
   if (item.visual.hasAnimatedFx) {
-    score += c.preferMinimalGlow ? -16 : 6;
+    score += c.preferMinimalGlow ? -65 : 6;
   }
 
   // 4. Availability Weighting
