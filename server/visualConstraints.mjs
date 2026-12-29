@@ -32,9 +32,9 @@ export const COLOR_TARGETS = {
     promptRx: /\b(white|all[\s-]?white|pure[\s-]?white|ivory|snow|pearl|silver|platinum|alabaster)\b/i,
     domRx: /\b(white|ivory|snow|pearl|cream|silver|platinum|pale\s+gr[ae]y|light\s+gr[ae]y|alabaster)\b/i,
     labMatch: (L, _a, _b, chroma) => {
-      if (L >= 38 && chroma <= 11.5) return 'strong';
-      if (L >= 28 && chroma <= 13.5) return 'soft';
-      if (L < 19 || chroma > 17.0) return 'mismatch';
+      if (L >= 32 && chroma <= 11.5) return 'strong';
+      if (L >= 21 && chroma <= 13.0) return 'soft';
+      if (L < 16 || chroma > 16.0) return 'mismatch';
       return 'neutral';
     },
   },
@@ -279,6 +279,11 @@ export function extractVisualConstraints(promptText = '', refinementText = '', s
   if (/\b(no|hide|without)\s+(belt|waist)\b/i.test(combined)) hiddenSlots.add('waist');
   if (/\b(no|hide|without)\s+(gloves?|gauntlets?|hands?)\b/i.test(combined)) hiddenSlots.add('hands');
 
+  const allowNoveltyBack =
+    /\b(wings?|totem|backpack|quiver|lantern|cape\s+wings|angel|valkyr|dragon|dracthyr|tauren|beach|tropical|sandals?)\b/i.test(
+      combined
+    );
+
   return {
     requestedColors,
     forbiddenColors,
@@ -295,6 +300,7 @@ export function extractVisualConstraints(promptText = '', refinementText = '', s
     forbidSkulls,
     forbidRobe,
     preferRobe,
+    allowNoveltyBack,
     preferredWeaponSubtypes: Array.from(preferredWeaponSubtypes),
     hiddenSlots,
   };
@@ -309,6 +315,38 @@ export function getPrimaryLab(item) {
     return v.lab3d;
   }
   return null;
+}
+
+const CHROMATIC_SECONDARY_RX =
+  /\b(purple|violet|plum|magenta|lavender|green|emerald|olive|lime|fel|red|crimson|maroon|scarlet|orange|amber|fiery|gold|golden|yellow|bronze|brown|tan|rust|blue|cobalt|navy|cyan|teal|aqua)\b/i;
+
+const NOVELTY_ITEM_RX =
+  /\b(wings|totem|tropical|beads|sandals|flip-flops|slippers)\b/i;
+
+/**
+ * Checks if an item visibly contains a forbidden color ANYWHERE (dominantColors, trimAndAccents,
+ * glow.color, notableDetails, visualSummary, or metalFinish for gold/bronze).
+ */
+export function hasForbiddenColorAnywhere(item, forbidFam) {
+  const cfg = COLOR_TARGETS[forbidFam];
+  if (!cfg || !item) return false;
+  const v = item.visual || {};
+  const rv = item.richVisual || {};
+  if (String(v.colorFamily || '').toLowerCase() === forbidFam) return true;
+  if (forbidFam === 'gold' && /gold|brass/i.test(String(rv.metalFinish || v.metalTrim || ''))) {
+    return true;
+  }
+  if (forbidFam === 'bronze' && /bronze|copper/i.test(String(rv.metalFinish || v.metalTrim || ''))) {
+    return true;
+  }
+  const fullColorText = [
+    ...(Array.isArray(rv.dominantColors) ? rv.dominantColors : []),
+    ...(Array.isArray(rv.trimAndAccents) ? rv.trimAndAccents : []),
+    rv.glow?.color || '',
+    ...(Array.isArray(rv.notableDetails) ? rv.notableDetails : []),
+    rv.visualSummary || '',
+  ].join(' ');
+  return cfg.domRx.test(fullColorText);
 }
 
 /**
@@ -337,14 +375,24 @@ export function matchItemToColorFamily(item, targetFamily) {
   const domAnyMatch = cfg.domRx.test(domAll);
   const famMatch = fam === targetFamily;
 
-  // For true black/white, CIELAB lightness + chroma is ground truth (prevents light grey/brown from passing as black)
-  if (targetFamily === 'obsidian' || targetFamily === 'silver') {
+  // For true black/white, reject chromatic or brown items (stops bronze leather or silver-lavender violet from passing!)
+  if (targetFamily === 'obsidian') {
+    if (fam && fam !== 'obsidian' && fam !== 'steel') return 'mismatch';
     if (labStatus === 'strong' && (dom0Match || famMatch || !dom0)) return 'strong';
     if (labStatus === 'strong') return 'soft';
     if (labStatus === 'soft' && (dom0Match || famMatch)) return 'strong';
     if (labStatus === 'soft' && domAnyMatch) return 'soft';
     if (labStatus === 'mismatch') return 'mismatch';
     if (dom0Match && famMatch) return 'soft';
+    return 'mismatch';
+  }
+  if (targetFamily === 'silver') {
+    if (fam && fam !== 'silver' && fam !== 'steel') return 'mismatch';
+    if ((dom0Match || famMatch) && (chroma === null || chroma <= 13.5) && (L === null || L >= 19)) {
+      return labStatus === 'strong' || dom0Match ? 'strong' : 'soft';
+    }
+    if (labStatus === 'strong' && !dom0) return 'strong';
+    if (labStatus === 'soft' && domAnyMatch) return 'soft';
     return 'mismatch';
   }
 
@@ -373,7 +421,7 @@ export function scoreItemVisualConstraints(item, constraints) {
   const v = item?.visual || {};
   const rv = item?.richVisual || {};
   const isWeapon = item.slot === 'mainHand' || item.slot === 'offHand';
-  const scale = isWeapon ? 0.55 : 1.0;
+  const scale = isWeapon ? 0.65 : 1.0;
   let score = 0;
 
   // 1. Requested colors (CIELAB + dominantColors[0] + colorFamily across ALL 11 color families)
@@ -390,15 +438,15 @@ export function scoreItemVisualConstraints(item, constraints) {
     }
 
     const fam = String(v.colorFamily || '').toLowerCase();
+    const strictAchromatic =
+      constraints.requestedColors.size === 1 &&
+      (constraints.requestedColors.has('obsidian') || constraints.requestedColors.has('silver'));
+
     if (bestMatch === 'strong') {
       score += Math.round(92 * scale);
     } else if (bestMatch === 'soft') {
       score += Math.round(44 * scale);
     } else if (bestMatch === 'neutral') {
-      // Allow neutral metals/darks gently unless the user specifically asked for pure black or pure white
-      const strictAchromatic =
-        (constraints.requestedColors.size === 1 &&
-          (constraints.requestedColors.has('obsidian') || constraints.requestedColors.has('silver')));
       if (strictAchromatic) {
         score -= Math.round(48 * scale);
       } else if (fam && NEUTRAL_COLOR_FAMILIES.has(fam)) {
@@ -407,21 +455,49 @@ export function scoreItemVisualConstraints(item, constraints) {
         score -= Math.round(32 * scale);
       }
     } else {
-      // Hard penalty for mismatching the requested color!
       score -= Math.round(88 * scale);
     }
-  }
 
-  // 2. Forbidden colors
-  if (constraints.forbiddenColors && constraints.forbiddenColors.size > 0) {
-    for (const forbidFam of constraints.forbiddenColors) {
-      const m = matchItemToColorFamily(item, forbidFam);
-      if (m === 'strong') score -= Math.round(95 * scale);
-      else if (m === 'soft') score -= Math.round(52 * scale);
+    // Monochrome purity: when user asks ONLY for black or ONLY for white, strongly penalize chromatic secondary colors/glow
+    // (stops "charcoal + blood red" or "silver + royal blue" from beating truly pure black/white gear!)
+    if (strictAchromatic && !isWeapon) {
+      const secondaryDom = (Array.isArray(rv.dominantColors) ? rv.dominantColors.slice(1) : []).join(' ');
+      const trimText = (Array.isArray(rv.trimAndAccents) ? rv.trimAndAccents : []).join(' ');
+      if (CHROMATIC_SECONDARY_RX.test(secondaryDom)) {
+        score -= 115;
+      } else {
+        score += 22;
+      }
+      if (CHROMATIC_SECONDARY_RX.test(trimText)) {
+        score -= 32;
+      }
+      if (rv.glow?.color && CHROMATIC_SECONDARY_RX.test(String(rv.glow.color))) {
+        score -= 95;
+      }
     }
   }
 
-  // 3. Material weight, bulkiness, glow, ornateness, robes, skulls (armor slots)
+  // 2. Forbidden colors (checked across dominantColors, trimAndAccents, glow, gems, and metalFinish!)
+  if (constraints.forbiddenColors && constraints.forbiddenColors.size > 0) {
+    for (const forbidFam of constraints.forbiddenColors) {
+      if (hasForbiddenColorAnywhere(item, forbidFam)) {
+        score -= Math.round(110 * scale);
+      }
+    }
+  }
+
+  // 3. Novelty / wings / totems / tropical beads / sandals guard on serious/grounded outfits
+  if (!constraints.allowNoveltyBack && !isWeapon) {
+    const nameAndForm = `${item.name || ''} ${rv.readsAsForm || ''} ${rv.silhouette || ''}`;
+    if (NOVELTY_ITEM_RX.test(nameAndForm) && !(item.slot === 'feet' && /slippers/i.test(item.name || '') && item.armorType === 'Cloth' && !constraints.forbidRobe)) {
+      score -= 80;
+    }
+    if (String(rv.readsAsWeight || '').toLowerCase().includes('accessory') && item.slot !== 'head' && item.slot !== 'back') {
+      score -= 65;
+    }
+  }
+
+  // 4. Material weight, bulkiness, glow, ornateness, robes, skulls (armor slots)
   if (!isWeapon) {
     const weightStr = String(rv.readsAsWeight || '').toLowerCase();
     const bulk = String(rv.bulkiness || v.bulkiness || '').toLowerCase();
@@ -429,9 +505,9 @@ export function scoreItemVisualConstraints(item, constraints) {
     const glow = String(rv.glow?.level || v.glowLevel || 'none').toLowerCase();
 
     if (constraints.forbidPlate) {
-      if (weightStr.includes('plate')) score -= 110;
+      if (weightStr.includes('plate')) score -= 115;
       else if (weightStr.includes('cloth') || weightStr.includes('leather') || weightStr.includes('fabric')) {
-        score += 32;
+        score += 34;
       }
     } else if (constraints.preferClothOrLeather) {
       if (weightStr.includes('cloth') || weightStr.includes('leather') || weightStr.includes('fabric')) {
@@ -445,27 +521,27 @@ export function scoreItemVisualConstraints(item, constraints) {
     }
 
     if (constraints.forbidBulky) {
-      if (bulk === 'oversized') score -= 72;
-      else if (bulk === 'bulky') score -= 58;
-      else if (bulk === 'minimal') score += 26;
+      if (bulk === 'oversized') score -= 78;
+      else if (bulk === 'bulky') score -= 62;
+      else if (bulk === 'minimal') score += 28;
     } else if (constraints.preferBulky) {
       if (bulk === 'bulky' || bulk === 'oversized') score += 24;
       else if (bulk === 'minimal') score -= 18;
     }
 
     if (constraints.preferPlain) {
-      if (ornate.includes('plain')) score += 26;
-      else if (ornate.includes('extreme')) score -= 64;
-      else if (ornate.includes('ornate')) score -= 24;
+      if (ornate.includes('plain')) score += 28;
+      else if (ornate.includes('extreme')) score -= 68;
+      else if (ornate.includes('ornate')) score -= 28;
     } else if (constraints.preferOrnate) {
       if (ornate.includes('ornate')) score += 22;
       else if (ornate.includes('plain')) score -= 18;
     }
 
     if (constraints.forbidGlow) {
-      if (glow === 'none') score += 16;
-      else if (glow === 'subtle') score -= 24;
-      else if (glow === 'heavy') score -= 75;
+      if (glow === 'none') score += 18;
+      else if (glow === 'subtle') score -= 34;
+      else if (glow === 'heavy') score -= 85;
     } else if (constraints.preferGlow) {
       if (glow === 'heavy' || glow === 'subtle') score += 20;
     }
@@ -479,18 +555,28 @@ export function scoreItemVisualConstraints(item, constraints) {
       score += 30;
     }
   } else {
-    // Weapon glow/ornateness constraints
+    // Weapon glow/ornateness/bulk constraints
     const glow = String(rv.glow?.level || v.glowLevel || 'none').toLowerCase();
     const ornate = String(rv.ornateness || '').toLowerCase();
-    if (constraints.forbidGlow && glow === 'heavy') score -= 45;
-    if (constraints.preferPlain && ornate.includes('plain')) score += 20;
-    if (constraints.preferPlain && ornate.includes('extreme')) score -= 42;
+    const bulk = String(rv.bulkiness || v.bulkiness || '').toLowerCase();
+    if (constraints.forbidGlow) {
+      if (glow === 'heavy') score -= 95;
+      else if (glow === 'subtle') score -= 50;
+      else score += 16;
+    }
+    if (constraints.preferPlain) {
+      if (ornate.includes('plain')) score += 28;
+      if (ornate.includes('extreme') || ornate.includes('ornate')) score -= 38;
+    }
+    if (constraints.forbidBulky && (bulk === 'bulky' || bulk === 'oversized')) {
+      score -= 42;
+    }
   }
 
   if (constraints.forbidSkulls) {
     const detailHay = `${item.name || ''} ${rv.visualSummary || ''} ${(rv.notableDetails || []).join(' ')}`.toLowerCase();
     if (/\b(skull|skulls|bone|bones|ribcage|horned|spiked)\b/i.test(detailHay)) {
-      score -= 80;
+      score -= 85;
     }
   }
 
@@ -510,6 +596,11 @@ export function checkHardConstraintViolation(item, slot, constraints) {
   const rv = item.richVisual || {};
   const isArmor = ARMOR_SLOTS.has(slot);
 
+  const strictAchromatic =
+    constraints.requestedColors &&
+    constraints.requestedColors.size === 1 &&
+    (constraints.requestedColors.has('obsidian') || constraints.requestedColors.has('silver'));
+
   if (isArmor && constraints.requestedColors && constraints.requestedColors.size > 0) {
     let anyPass = false;
     for (const targetFam of constraints.requestedColors) {
@@ -518,10 +609,6 @@ export function checkHardConstraintViolation(item, slot, constraints) {
         anyPass = true;
         break;
       }
-      // Allow neutral pieces when the user asked for a chromatic color (e.g. "crimson" + dark iron pants)
-      const strictAchromatic =
-        constraints.requestedColors.size === 1 &&
-        (constraints.requestedColors.has('obsidian') || constraints.requestedColors.has('silver'));
       if (!strictAchromatic && m === 'neutral' && NEUTRAL_COLOR_FAMILIES.has(String(v.colorFamily || '').toLowerCase())) {
         anyPass = true;
         break;
@@ -531,13 +618,49 @@ export function checkHardConstraintViolation(item, slot, constraints) {
       const reqList = Array.from(constraints.requestedColors).join('/');
       return `color mismatch (requested ${reqList}, got ${v.colorFamily || 'unknown'})`;
     }
+    if (strictAchromatic && rv.glow?.color && CHROMATIC_SECONDARY_RX.test(String(rv.glow.color))) {
+      return `chromatic glow on monochrome request (${rv.glow.color})`;
+    }
   }
 
-  if (isArmor && constraints.forbiddenColors && constraints.forbiddenColors.size > 0) {
+  if (slot === 'mainHand' && constraints.requestedColors && constraints.requestedColors.size > 0) {
+    const fam = String(v.colorFamily || '').toLowerCase();
+    if (strictAchromatic) {
+      const targetFam = Array.from(constraints.requestedColors)[0];
+      // Neutral steel blades are always valid on black or white/silver themes; only reject clashing chromatic or opposite-end blades
+      if (fam && fam !== 'steel' && fam !== targetFam) {
+        const m = matchItemToColorFamily(item, targetFam);
+        if (m === 'mismatch') {
+          return `weapon color mismatch (requested ${targetFam}, got ${fam})`;
+        }
+      }
+    } else if (
+      fam &&
+      !NEUTRAL_COLOR_FAMILIES.has(fam) &&
+      !constraints.requestedColors.has(fam) &&
+      !(fam === 'gold' && constraints.requestedColors.has('bronze')) &&
+      !(fam === 'bronze' && constraints.requestedColors.has('gold'))
+    ) {
+      const reqList = Array.from(constraints.requestedColors).join('/');
+      return `weapon color clash (requested ${reqList}, got ${fam})`;
+    }
+  }
+
+  if (constraints.forbiddenColors && constraints.forbiddenColors.size > 0) {
     for (const forbidFam of constraints.forbiddenColors) {
-      if (matchItemToColorFamily(item, forbidFam) === 'strong') {
+      if (hasForbiddenColorAnywhere(item, forbidFam)) {
         return `forbidden color (${forbidFam})`;
       }
+    }
+  }
+
+  if (isArmor && !constraints.allowNoveltyBack) {
+    const nameAndForm = `${item.name || ''} ${rv.readsAsForm || ''} ${rv.silhouette || ''}`;
+    if (/\b(wings|totem|tropical|beads|sandals|flip-flops|hoofguards|bare\s*feet)\b/i.test(nameAndForm)) {
+      return `novelty/mismatched accessory (${item.name})`;
+    }
+    if (String(rv.readsAsWeight || '').toLowerCase().includes('accessory') && slot !== 'head' && slot !== 'back') {
+      return `accessory item in ${slot} (${item.name})`;
     }
   }
 
@@ -554,10 +677,10 @@ export function checkHardConstraintViolation(item, slot, constraints) {
     }
   }
 
-  if (isArmor && constraints.forbidGlow) {
+  if (constraints.forbidGlow) {
     const glow = String(rv.glow?.level || v.glowLevel || 'none').toLowerCase();
-    if (glow === 'heavy') {
-      return 'heavy glow (no glow requested)';
+    if (glow === 'heavy' || (!isArmor && glow === 'subtle')) {
+      return `${glow} glow (no glow requested)`;
     }
   }
 
@@ -567,6 +690,14 @@ export function checkHardConstraintViolation(item, slot, constraints) {
     (v.isRobe || item.inventoryType === 20 || /\b(robe|kilt|skirt)\b/i.test(rv.coverage || ''))
   ) {
     return 'robe/kilt (pants requested)';
+  }
+
+  if (
+    slot === 'chest' &&
+    constraints.preferRobe &&
+    !(v.isRobe || item.inventoryType === 20 || /\b(robe|long\s*coat|vestments)\b/i.test(`${item.name || ''} ${rv.coverage || ''} ${rv.silhouette || ''}`))
+  ) {
+    return 'non-robe chest (robes requested)';
   }
 
   if (constraints.forbidSkulls) {
@@ -585,7 +716,9 @@ export function checkHardConstraintViolation(item, slot, constraints) {
       const ok = mhTargets.some((w) => {
         const cw = String(w).toLowerCase();
         if (cw === '2h-weapon') return item.inventoryType === 17 || sub.startsWith('2h-') || ['polearm', 'staff'].includes(sub);
-        return sub === cw || sub.includes(cw);
+        if (sub === cw) return true;
+        if (['sword', 'axe', 'mace'].includes(cw) && (sub === `1h-${cw}` || sub === `2h-${cw}`)) return true;
+        return false;
       });
       if (!ok) {
         return `weapon subtype mismatch (requested ${mhTargets.join('/')}, got ${sub || 'unknown'})`;

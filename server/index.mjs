@@ -1090,7 +1090,7 @@ async function callGeminiJson(
       if (resp.status === 401 || resp.status === 403) {
         throw new Error(cleanMsg);
       }
-      if (resp.status === 400 || resp.status === 404) {
+      if (resp.status === 400 || resp.status === 404 || resp.status === 429) {
         break;
       }
     }
@@ -1167,6 +1167,9 @@ function normalizeMetalFamily(metal) {
 }
 
 function isCompatibleForServerRag(item, ctx) {
+  if (!item || /\b(raid\s+template|dungeon\s+template|template\s+-|deprecated|unused|test\s+item)\b/i.test(item.name || '')) {
+    return false;
+  }
   const isWeaponOrBack =
     item.slot === 'mainHand' || item.slot === 'offHand' || item.slot === 'back';
   if (!isWeaponOrBack && item.armorType !== 'Cosmetic' && item.armorType !== ctx.armorType) {
@@ -1585,11 +1588,18 @@ function shortlistCatalogForBrief(
 
   const shortlistBySlot = {};
   const rows = [COMPACT_HEADER];
-  const PER_SLOT_LIMIT = 42;
+  const PER_SLOT_LIMIT = 22;
 
   for (const [slot, entries] of bySlot.entries()) {
     entries.sort((a, b) => b.score - a.score);
-    const picked = entries.slice(0, PER_SLOT_LIMIT);
+    // Pre-shortlist Hard Constraint Filter: if >= 4 candidates strictly satisfy all hard constraints
+    // (exact weapon subtype, zero plate, no robes, no forbidden colors, no novelty wings/sandals, true color),
+    // restrict the shortlist to compliant items so Gemini Stage 2 can focus purely on aesthetic harmony!
+    const compliant = visualReqs
+      ? entries.filter((e) => !checkHardConstraintViolation(e.item, slot, visualReqs))
+      : entries;
+    const activePool = compliant.length >= 2 ? compliant : entries;
+    const picked = activePool.slice(0, PER_SLOT_LIMIT);
     const lockedId = Number(lockedBySlot[slot] || 0);
     if (lockedId && !picked.some((e) => e.item.id === lockedId)) {
       const found = entries.find((e) => e.item.id === lockedId);
@@ -1646,6 +1656,9 @@ function auditAndRepairCoherence(
   // 1. Determine the outfit's Anchor Visual Fingerprint from locked items first, else chest/shoulder/head/legs
   const anchorOrder = [...Object.keys(lockedBySlot), 'chest', 'legs', 'shoulder', 'head', 'mainHand'];
   let anchorMetalWarmth = METAL_WARMTH_MAP[normalizeMetalFamily(brief.metalTrim)] || 'neutral';
+  if (visualReqs?.forbiddenColors?.has('gold')) {
+    anchorMetalWarmth = 'cool';
+  }
   let anchorColorTemp = String(stage1.targetColorTemperature || '').toLowerCase();
   let anchorSat = String(stage1.targetSaturation || '').toLowerCase();
   let anchorVisualWeight = 'neutral';
@@ -1752,9 +1765,12 @@ function auditAndRepairCoherence(
     if (anchorMetalWarmth !== 'neutral' && w !== 'neutral' && w !== anchorMetalWarmth) {
       return `${mf} (${w}) clashes with ${anchorMetalWarmth} metal`;
     }
+    const isAchromaticPrompt =
+      visualReqs?.requestedColors?.has('silver') || visualReqs?.requestedColors?.has('obsidian');
     if (
-      (anchorColorTemp === 'warm' && rv.colorTemperature === 'cool') ||
-      (anchorColorTemp === 'cool' && rv.colorTemperature === 'warm')
+      !isAchromaticPrompt &&
+      ((anchorColorTemp === 'warm' && rv.colorTemperature === 'cool') ||
+        (anchorColorTemp === 'cool' && rv.colorTemperature === 'warm'))
     ) {
       return `${rv.colorTemperature} tone clashes with ${anchorColorTemp} palette`;
     }
@@ -1779,9 +1795,13 @@ function auditAndRepairCoherence(
         }
       }
     }
-    // Visual material weight lock (blocks heavy-plate boots on cloth outfit or cloth slippers on heavy plate,
-    // while intentionally allowing cloth hoods/cloaks/tabards over any armor weight)
-    if (ARMOR_WEIGHT_CHECK_SLOTS.has(slot) && anchorVisualWeight !== 'neutral') {
+    // Visual material weight lock: only flag heavy-vs-soft clash on Cloth/Leather classes (or when forbidPlate is set),
+    // so a Plate class chest with cloth trim (e.g. Arathi Crusader's Breastplate) never wipes out plate shoulders/waists!
+    if (
+      ARMOR_WEIGHT_CHECK_SLOTS.has(slot) &&
+      anchorVisualWeight !== 'neutral' &&
+      (context?.armorType === 'Cloth' || context?.armorType === 'Leather' || visualReqs?.forbidPlate)
+    ) {
       const itemWeight = classifyVisualWeightTier(rv.readsAsWeight);
       if (
         (anchorVisualWeight === 'heavy' && itemWeight === 'soft') ||
@@ -1793,11 +1813,11 @@ function auditAndRepairCoherence(
     return null;
   };
 
-  // Score how cohesively a candidate fits the Anchor Visual Fingerprint + exact 3-color CIELAB palette
+  // Score how cohesively a candidate fits BOTH the player's visual constraints AND the Anchor Fingerprint
   const cohesionFitScore = (item, slot) => {
     const rv = item?.richVisual || {};
     const v = item?.visual || {};
-    let s = 0;
+    let s = visualReqs ? scoreItemVisualConstraints(item, visualReqs) : 0;
     const fam = String(v.colorFamily || '').toLowerCase();
     if (fam && allowedChromaticFamilies.has(fam)) s += 26;
     else if (fam && NEUTRAL_FAMILIES.has(fam)) s += 14;
@@ -1826,10 +1846,10 @@ function auditAndRepairCoherence(
     return s;
   };
 
-  const pickBestCoherent = (slot, excludeId = 0) => {
+  const pickBestCoherent = (slot, excludeId = 0, allowFallbackPool = false) => {
     const candidates = (shortlistBySlot[slot] || []).filter((c) => c.id !== excludeId);
     const clean = candidates.filter((c) => !checkClashReason(c, slot));
-    const pool = clean.length > 0 ? clean : candidates;
+    const pool = clean.length > 0 ? clean : allowFallbackPool ? candidates : [];
     if (pool.length === 0) return null;
     return [...pool].sort((a, b) => cohesionFitScore(b, slot) - cohesionFitScore(a, slot))[0];
   };
@@ -1845,7 +1865,7 @@ function auditAndRepairCoherence(
 
   for (const slot of slotsToEnsure) {
     if (hiddenSet.has(slot) || cleanPicks[slot]) continue;
-    const filled = pickBestCoherent(slot);
+    const filled = pickBestCoherent(slot, 0, true);
     if (filled) {
       cleanPicks[slot] = {
         id: filled.id,
@@ -2135,9 +2155,18 @@ Return JSON ONLY matching:
       .filter(Boolean)
       .join('\n');
 
-    const stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.45, {
+    let stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.45, {
       modelTier: 'curator',
     });
+    if (!Array.isArray(stage2?.approaches) || stage2.approaches.length === 0) {
+      try {
+        stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.35, {
+          modelTier: 'fast',
+        });
+      } catch {
+        // Fall through to deterministic shortlist synthesis below
+      }
+    }
 
     const hiddenSet = new Set([
       ...(Array.isArray(stage1.hiddenSlots) ? stage1.hiddenSlots : []),
@@ -2145,22 +2174,90 @@ Return JSON ONLY matching:
     ]);
     stage1.hiddenSlots = Array.from(hiddenSet);
 
+    const extractApproaches = (obj) => {
+      if (Array.isArray(obj)) return obj;
+      if (Array.isArray(obj?.approaches)) return obj.approaches;
+      if (Array.isArray(obj?.paths)) return obj.paths;
+      if (Array.isArray(obj?.outfits)) return obj.outfits;
+      return [];
+    };
+
+    let rawApproaches = extractApproaches(stage2);
+    if (rawApproaches.length === 0) {
+      // Deterministic safety net: build Path 1 from top-ranked shortlist items so /api/ai/forge never returns empty
+      const fallbackPicks = {};
+      const mhCandidate = shortlistBySlot.mainHand?.[0];
+      const omitOh =
+        context?.weaponMode === '2h' ||
+        context?.weaponMode === 'ranged' ||
+        (mhCandidate && isTwoHandedServerItem(mhCandidate));
+      for (const [slot, items] of Object.entries(shortlistBySlot)) {
+        if (hiddenSet.has(slot) || slot === 'shirt' || slot === 'tabard') continue;
+        if (slot === 'offHand' && omitOh) continue;
+        if (items && items[0]) {
+          fallbackPicks[slot] = { id: items[0].id, rationale: 'Top CIELAB & RichVisual match.' };
+        }
+      }
+      rawApproaches = [
+        {
+          id: 'mixed-custom',
+          conceptName: stage1.artDirectionBrief?.fantasy?.slice(0, 48) || 'Grounded Ensemble',
+          aiCommentary: stage1.creativeBrief || 'Curated from top-ranked 3D visual matches.',
+          picks: fallbackPicks,
+        },
+      ];
+    }
+
     // Strictly validate every single ID, enforce lockedItems, and run the deterministic Coherence Auditor on ALL 3 directions!
-    const sanitizedApproaches = (stage2.approaches || []).map((app) => {
+    const sanitizedApproaches = rawApproaches.map((app) => {
       const cleanPicks = {};
-      if (app.picks && typeof app.picks === 'object') {
-        for (const [slot, pick] of Object.entries(app.picks)) {
+      const rawPicksObj =
+        (app.picks && typeof app.picks === 'object' && app.picks) ||
+        (app.slots && typeof app.slots === 'object' && app.slots) ||
+        (app.items && typeof app.items === 'object' && app.items) ||
+        null;
+      if (rawPicksObj) {
+        for (const [slot, pick] of Object.entries(rawPicksObj)) {
           if (hiddenSet.has(slot)) continue;
-          const id = Number(pick?.id);
+          const id = Number(typeof pick === 'object' && pick !== null ? pick.id : pick);
           if (!id) continue;
           const item = catalogItemById.get(id) || extraCuratedById.get(id);
           if (!item || item.slot !== slot) continue;
           if (!isCompatibleForServerRag(item, context)) continue;
           cleanPicks[slot] = {
             id,
-            rationale: typeof pick.rationale === 'string' ? pick.rationale.slice(0, 240) : '',
+            rationale:
+              typeof pick === 'object' && pick !== null && typeof pick.rationale === 'string'
+                ? pick.rationale.slice(0, 240)
+                : '',
           };
         }
+      }
+      // Guarantee non-empty outfit if Gemini returned empty/unrecognized pick keys
+      if (Object.keys(cleanPicks).length === 0) {
+        const mhCandidate = shortlistBySlot.mainHand?.[0];
+        const omitOh =
+          context?.weaponMode === '2h' ||
+          context?.weaponMode === 'ranged' ||
+          (mhCandidate && isTwoHandedServerItem(mhCandidate));
+        for (const [slot, items] of Object.entries(shortlistBySlot)) {
+          if (hiddenSet.has(slot) || slot === 'shirt' || slot === 'tabard') continue;
+          if (slot === 'offHand' && omitOh) continue;
+          if (items && items[0]) {
+            cleanPicks[slot] = { id: items[0].id, rationale: 'Top CIELAB & RichVisual match.' };
+          }
+        }
+      }
+      // Never leave an off-hand shield/tome equipped alongside a 2H or ranged mainHand!
+      const pickedMh = cleanPicks.mainHand ? catalogItemById.get(cleanPicks.mainHand.id) : null;
+      if (
+        cleanPicks.offHand &&
+        !lockedItems?.offHand &&
+        (context?.weaponMode === '2h' ||
+          context?.weaponMode === 'ranged' ||
+          (pickedMh && isTwoHandedServerItem(pickedMh)))
+      ) {
+        delete cleanPicks.offHand;
       }
       // Enforce any user-locked slots verbatim across all 3 directions
       if (lockedItems && typeof lockedItems === 'object') {
