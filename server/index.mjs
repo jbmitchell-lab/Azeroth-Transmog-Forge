@@ -1846,7 +1846,7 @@ function auditAndRepairCoherence(
     }
     // Era/HD polygon coherence: prefer modern HD geometry when not explicitly requesting classic/retro
     if (!visualReqs?.preferClassic) {
-      const cid = Number(cand.id || 0);
+      const cid = Number(item.id || 0);
       if (cid >= 180000) s += 10;
       else if (cid < 90000) s -= 12;
     }
