@@ -284,16 +284,117 @@ export function extractVisualConstraints(promptText = '', refinementText = '', s
       combined
     );
 
+  const preferClassic =
+    /\b(classic|vanilla|retro|vintage|old[\s-]?school|nostalgic|tbc|burning\s+crusade|wotlk)\b/i.test(
+      combined
+    );
+
+  // Primary vs Accent color roles (e.g. "black armor with gold accents" -> gold is accent, not dominant)
+  const accentColors = new Set();
+  const primaryOnlyColors = new Set();
+  for (const [fam, cfg] of COLOR_ENTRIES) {
+    if (forbiddenColors.has(fam)) continue;
+    const inner = cfg.promptRx.source.slice(2, -2);
+    const accentRx = new RegExp(
+      `\\b(?:${inner})\\s+(?:accents?|trim|details?|detailing|highlights?|filigree|gems?)\\b|\\b(?:accents?|trim|highlights?)\\s+(?:of\\s+)?(?:${inner})\\b`,
+      'i'
+    );
+    if (accentRx.test(combined)) {
+      accentColors.add(fam);
+    } else if (cfg.promptRx.test(combined)) {
+      primaryOnlyColors.add(fam);
+    }
+  }
+  for (const ac of accentColors) {
+    if (!primaryOnlyColors.has(ac) && requestedColors.size > 1) {
+      requestedColors.delete(ac);
+    }
+  }
+
+  // Explicit excluded weapon subtypes (e.g. "no staff", "sword instead of axe")
+  const excludedWeapons = new Set(
+    Array.isArray(stage1?.avoidWeaponSubtypes) ? stage1.avoidWeaponSubtypes : []
+  );
+  const EXCLUDE_WEAPON_MAP = {
+    staff: ['staff'],
+    staves: ['staff'],
+    dagger: ['dagger'],
+    daggers: ['dagger'],
+    sword: ['1h-sword', '2h-sword'],
+    swords: ['1h-sword', '2h-sword'],
+    axe: ['1h-axe', '2h-axe'],
+    axes: ['1h-axe', '2h-axe'],
+    mace: ['1h-mace', '2h-mace'],
+    hammer: ['1h-mace', '2h-mace'],
+    bow: ['bow'],
+    crossbow: ['crossbow'],
+    gun: ['gun'],
+    shield: ['shield'],
+    warglaive: ['warglaive'],
+    fist: ['fist'],
+  };
+  for (const [word, subs] of Object.entries(EXCLUDE_WEAPON_MAP)) {
+    const exRx = new RegExp(
+      `\\b(?:no|without|avoid|not|instead\\s+of|rather\\s+than)\\s+(?:a\\s+|any\\s+)?${word}\\b`,
+      'i'
+    );
+    if (exRx.test(combined)) {
+      for (const s of subs) excludedWeapons.add(s);
+    }
+  }
+  for (const ex of excludedWeapons) preferredWeaponSubtypes.delete(ex);
+
+  // Slot-scoped bulk/glow rules (e.g. "no bulky shoulders" scopes bulk check to shoulder unless global bulk was also requested)
+  const scopedRules = [];
+  const SLOT_SCOPE_MAP = {
+    shoulders: 'shoulder',
+    shoulder: 'shoulder',
+    pauldrons: 'shoulder',
+    helm: 'head',
+    helmet: 'head',
+    head: 'head',
+    boots: 'feet',
+    feet: 'feet',
+    gloves: 'hands',
+    gauntlets: 'hands',
+    chest: 'chest',
+    cloak: 'back',
+    back: 'back',
+  };
+  for (const [word, slotName] of Object.entries(SLOT_SCOPE_MAP)) {
+    if (new RegExp(`\\b(?:no|without|avoid|not)\\s+(?:any\\s+)?(?:bulky|oversized|massive)\\s+${word}\\b`, 'i').test(combined)) {
+      scopedRules.push({ slot: slotName, rule: 'bulk' });
+    }
+    if (new RegExp(`\\b(?:no|without|avoid|not)\\s+(?:any\\s+)?(?:glowing|glow)\\s+${word}\\b`, 'i').test(combined)) {
+      scopedRules.push({ slot: slotName, rule: 'glow' });
+    }
+  }
+  const withoutScoped = combined.replace(
+    /\b(?:no|without|avoid|not)\s+(?:any\s+)?(?:bulky|oversized|massive|glowing|glow)\s+(?:shoulders?|pauldrons?|helm(?:et)?|head|boots?|feet|gloves?|gauntlets?|chest|cloak|back)\b/gi,
+    ' '
+  );
+  const finalForbidBulky =
+    scopedRules.some((r) => r.rule === 'bulk') &&
+    !/\b(bulky|oversized|slim|sleek|minimal(?:ist)?|simple|understated)\b/i.test(withoutScoped)
+      ? false
+      : forbidBulky;
+  const finalForbidGlow =
+    scopedRules.some((r) => r.rule === 'glow') &&
+    !/\b(glow|glowing|neon|flashy|grounded|mundane|practical)\b/i.test(withoutScoped)
+      ? false
+      : forbidGlow;
+
   return {
     requestedColors,
+    accentColors,
     forbiddenColors,
     wantsTrueBlack: requestedColors.has('obsidian'),
     forbidPlate,
     preferClothOrLeather,
     preferHeavyPlate,
-    forbidBulky,
+    forbidBulky: finalForbidBulky,
     preferBulky,
-    forbidGlow,
+    forbidGlow: finalForbidGlow,
     preferGlow,
     preferPlain,
     preferOrnate,
@@ -301,6 +402,9 @@ export function extractVisualConstraints(promptText = '', refinementText = '', s
     forbidRobe,
     preferRobe,
     allowNoveltyBack,
+    preferClassic,
+    excludedWeapons,
+    scopedRules,
     preferredWeaponSubtypes: Array.from(preferredWeaponSubtypes),
     hiddenSlots,
   };
@@ -580,6 +684,36 @@ export function scoreItemVisualConstraints(item, constraints) {
     }
   }
 
+  // 5. Accent color role scoring (rewards items carrying the requested accent in trim/secondary colors without dominating)
+  if (constraints.accentColors && constraints.accentColors.size > 0) {
+    const domArr = Array.isArray(rv.dominantColors) ? rv.dominantColors : [];
+    const dom0 = String(domArr[0] || '').toLowerCase();
+    const secondaryAndTrim = [
+      ...domArr.slice(1),
+      ...(Array.isArray(rv.trimAndAccents) ? rv.trimAndAccents : []),
+      rv.metalFinish || '',
+    ].join(' ');
+    for (const accFam of constraints.accentColors) {
+      const cfg = COLOR_TARGETS[accFam];
+      if (!cfg) continue;
+      if (cfg.domRx.test(secondaryAndTrim)) score += 18;
+      if (!constraints.requestedColors.has(accFam) && cfg.domRx.test(dom0)) score -= 20;
+    }
+  }
+
+  // 6. Era / 3D Polygon & Texture Fidelity (WoW DB2 IDs increase monotonically by expansion)
+  const itemId = Number(item.id || 0);
+  if (itemId > 0) {
+    if (constraints.preferClassic) {
+      if (itemId < 90000) score += 20;
+      else if (itemId >= 180000) score -= 8;
+    } else {
+      if (itemId >= 180000) score += isWeapon ? 18 : 14;
+      else if (itemId >= 130000) score += 6;
+      else if (itemId < 90000) score -= isWeapon ? 26 : 16;
+    }
+  }
+
   return score;
 }
 
@@ -595,6 +729,15 @@ export function checkHardConstraintViolation(item, slot, constraints) {
   const v = item.visual || {};
   const rv = item.richVisual || {};
   const isArmor = ARMOR_SLOTS.has(slot);
+
+  if (
+    (slot === 'mainHand' || slot === 'offHand') &&
+    constraints.excludedWeapons &&
+    constraints.excludedWeapons.size > 0 &&
+    constraints.excludedWeapons.has(String(item.weaponSubtype || '').toLowerCase())
+  ) {
+    return `excluded weapon subtype (${item.weaponSubtype})`;
+  }
 
   const strictAchromatic =
     constraints.requestedColors &&
@@ -681,6 +824,18 @@ export function checkHardConstraintViolation(item, slot, constraints) {
     const glow = String(rv.glow?.level || v.glowLevel || 'none').toLowerCase();
     if (glow === 'heavy' || (!isArmor && glow === 'subtle')) {
       return `${glow} glow (no glow requested)`;
+    }
+  }
+
+  for (const rule of constraints.scopedRules || []) {
+    if (rule.slot !== slot) continue;
+    const bulk = String(rv.bulkiness || v.bulkiness || '').toLowerCase();
+    const glow = String(rv.glow?.level || v.glowLevel || 'none').toLowerCase();
+    if (rule.rule === 'bulk' && (bulk === 'bulky' || bulk === 'oversized')) {
+      return `bulky ${slot} (${bulk})`;
+    }
+    if (rule.rule === 'glow' && (glow === 'heavy' || glow === 'subtle')) {
+      return `glowing ${slot} (${glow})`;
     }
   }
 

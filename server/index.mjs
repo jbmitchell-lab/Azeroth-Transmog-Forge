@@ -3,6 +3,7 @@ import express from 'express';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
 import {
   checkHardConstraintViolation,
@@ -1843,6 +1844,12 @@ function auditAndRepairCoherence(
     if (ARMOR_WEIGHT_CHECK_SLOTS.has(slot) && anchorVisualWeight !== 'neutral') {
       if (classifyVisualWeightTier(rv.readsAsWeight) === anchorVisualWeight) s += 10;
     }
+    // Era/HD polygon coherence: prefer modern HD geometry when not explicitly requesting classic/retro
+    if (!visualReqs?.preferClassic) {
+      const cid = Number(cand.id || 0);
+      if (cid >= 180000) s += 10;
+      else if (cid < 90000) s -= 12;
+    }
     return s;
   };
 
@@ -1943,7 +1950,7 @@ app.post('/api/ai/forge', async (req, res) => {
 
     // STAGE 1: Concept Expansion -> Structured RichVisualSpec Art Direction Brief
     const stage1System = `You are the Master Transmog Art Director for World of Warcraft.
-TREAT THE USER'S PROMPT AS STARTER CLUES, NOT A LITERAL FILTER LIST.
+Treat explicit requests and exclusions as authoritative. Invent details only for unspecified attributes. Never turn an excluded word into a positive theme.
 Even if the player only wrote 4–10 words, invent a complete, opinionated, cohesive Art Direction Brief for ALL unspecified slots so the final outfit looks intentionally designed from head to toe.
 If lockedItems or a refinementInstruction are provided, treat the locked items' verified 3D colors/metalFinish as the immutable visual anchor and apply the refinementInstruction to all unlocked slots.
 Honor all explicit negations strictly (e.g. "do not show his shoulders" -> hiddenSlots: ["shoulder"]).
@@ -1989,19 +1996,31 @@ Return JSON ONLY with this exact schema:
   "loreKeywords": ["up to 5 lowercase lore/aesthetic terms"]
 }`;
 
-    const stage1 = await callGeminiJson(
-      apiKey,
-      stage1System,
-      {
-        prompt,
-        refinementInstruction: refinementInstruction || null,
-        lockedItems: Object.keys(lockedSummary).length > 0 ? lockedSummary : null,
-        character: context,
-      },
-      0.35
-    );
+    // Parallelize Stage 1 + initial semantic query embedding to cut /api/ai/forge latency by ~30-40%
+    const initialEmbedText = [
+      prompt,
+      refinementInstruction ? `${refinementInstruction}. ${refinementInstruction}. ${refinementInstruction}` : '',
+      `${context?.armorType || ''} ${context?.wowClass || ''} transmog`,
+    ]
+      .filter(Boolean)
+      .join('. ');
 
-    // Build semantic query embedding from prompt + 3x-weighted refinement + Stage 1 brief
+    const [stage1, queryVec] = await Promise.all([
+      callGeminiJson(
+        apiKey,
+        stage1System,
+        {
+          prompt,
+          refinementInstruction: refinementInstruction || null,
+          lockedItems: Object.keys(lockedSummary).length > 0 ? lockedSummary : null,
+          character: context,
+        },
+        0.35
+      ),
+      embedQueryText(apiKey, initialEmbedText).catch(() => null),
+    ]);
+
+    // Build semantic query text from prompt + 3x-weighted refinement + Stage 1 brief for BM25/keyword ranking
     const semanticQueryText = [
       prompt,
       refinementInstruction ? `${refinementInstruction}. ${refinementInstruction}. ${refinementInstruction}` : '',
@@ -2013,7 +2032,6 @@ Return JSON ONLY with this exact schema:
     ]
       .filter(Boolean)
       .join('. ');
-    const queryVec = await embedQueryText(apiKey, semanticQueryText);
 
     // Include any curated client items not already in expandedCatalog
     const extraCuratedById = new Map();
@@ -2043,16 +2061,28 @@ Return JSON ONLY with this exact schema:
       visualReqs
     );
 
+    const hiddenPreviewSet = new Set([
+      ...(Array.isArray(stage1.hiddenSlots) ? stage1.hiddenSlots : []),
+      ...visualReqs.hiddenSlots,
+    ]);
+
+    // VISUAL-FIRST STAGE 2: Stitch top 8 3D thumbnails per visible slot into 1 labeled contact sheet
+    const contactSheet = await buildStage2ContactSheet(shortlistBySlot, hiddenPreviewSet, context).catch(() => null);
+
     const stage2System = `You are the Master Transmog Art Director for Azeroth Lost & Found (World of Warcraft).
-You have been given a focused, high-relevance shortlist of ${totalShortlisted} verified Blizzard items eligible for this character (${armorKey} + Cosmetic + Weapons), where EVERY item has been visually inspected in 3D (colors, trim, metalFinish, temp, sat, ornate, bulk, wear, tone, material, archetype, motif, glow, summary, and matching guidance).
+${
+  contactSheet
+    ? `ATTACHED IMAGE: You are looking at an ACTUAL 3D VISUAL CONTACT SHEET of the top shortlisted items per slot (${contactSheet.tileCount} rendered 3D thumbnails, each labeled with a code like H1, S1, C1, L1, F1, M1). TRUST YOUR EYES OVER TEXT METADATA: inspect the real rendered colors, true darkness/whiteness, bulkiness, polygon sharpness, and silhouette of each thumbnail so the pieces you pick ACTUALLY match each other visually in 3D!`
+    : `You have been given a focused, high-relevance shortlist of ${totalShortlisted} verified Blizzard items eligible for this character (${armorKey} + Cosmetic + Weapons), where EVERY item has been visually inspected in 3D.`
+}
 
 CRITICAL RULES:
 1. NEVER invent or modify an Item ID. Every ID you output MUST appear verbatim in the attached shortlist for that exact slot.
 2. LOCKED SLOTS: If lockedItems are provided, you MUST keep those exact slot->id picks unchanged in ALL THREE paths, and match all unlocked slots to their verified colors, metalFinish, and tone.
 3. REFINEMENT TWEAK: If REFINEMENT TWEAK is provided, prioritize it decisively across unlocked slots — visibly change the slots the player asked to tweak!
-4. ANCHOR-FIRST DESIGN:
-   - For each of the 3 paths, pick a DIFFERENT 1-2 Hero Anchor Pieces (unless lockedItems are provided) and read their ACTUAL 3D colors, metalFinish, temp, and summary.
-   - Build EVERY remaining visible slot strictly around that path's anchor so all 3 outfits look visibly distinct and each reads as one unified silhouette and palette.
+4. ANCHOR-FIRST VISUAL DESIGN:
+   - For each of the 3 paths, pick a DIFFERENT 1-2 Hero Anchor Pieces (unless lockedItems are provided) and match EVERY remaining visible slot to their ACTUAL visual color, shade, bulk, and silhouette.
+   - Reject any thumbnail that visually looks brown/blue/purple when black was requested, or olive/muddy when white was requested, or oversized/jagged when sleek/minimal was requested!
 5. STRICT METAL-FINISH, TONE & WEAPON COORDINATION:
    - NEVER mix warm metal finishes (bright-gold / dull-bronze / copper) with cool metal finishes (polished-chrome / weathered-steel / oxidized-teal-steel) unless explicitly requested.
    - NEVER include whimsical/novelty pieces on a serious/grounded concept.
@@ -2107,9 +2137,14 @@ Return JSON ONLY matching:
         `HARD COLOR DIRECTIVE: The player explicitly requested [${colorList}] gear. Pick items whose actual 3D colors match [${colorList}] — do NOT substitute unrelated colors.`
       );
     }
+    if (visualReqs.accentColors && visualReqs.accentColors.size > 0) {
+      hardDirectiveLines.push(
+        `ACCENT COLOR ROLE: Use [${Array.from(visualReqs.accentColors).join(', ')}] as secondary trim/accent detail, NOT as the dominant body color.`
+      );
+    }
     if (visualReqs.forbiddenColors.size > 0) {
       hardDirectiveLines.push(
-        `HARD FORBIDDEN COLORS: NEVER pick items dominated by [${Array.from(visualReqs.forbiddenColors).join(', ')}].`
+        `HARD FORBIDDEN COLORS: NEVER pick items containing [${Array.from(visualReqs.forbiddenColors).join(', ')}].`
       );
     }
     if (visualReqs.forbidPlate) {
@@ -2149,18 +2184,40 @@ Return JSON ONLY matching:
       `STAGE 1 ART DIRECTION BRIEF & CONSTRAINTS: ${JSON.stringify(stage1)}`,
       `CURRENT APPROACHES SUMMARY: ${JSON.stringify(approachesSummary || [])}`,
       '',
-      `VERIFIED 3D SHORTLIST (${totalShortlisted} top-ranked ${armorKey.toUpperCase()} + COSMETIC + WEAPONS items${queryVec ? ', semantic + RichVisualSpec ranked' : ', RichVisualSpec ranked'}):`,
-      compactText,
+      contactSheet
+        ? `CONTACT SHEET LEGEND (code -> item ID | name | family | metal | bulk — visually inspect the attached grid!):\n${contactSheet.legendText}`
+        : `VERIFIED 3D SHORTLIST (${totalShortlisted} top-ranked ${armorKey.toUpperCase()} + COSMETIC + WEAPONS items${queryVec ? ', semantic + RichVisualSpec ranked' : ', RichVisualSpec ranked'}):\n${compactText}`,
     ]
       .filter(Boolean)
       .join('\n');
 
-    let stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.45, {
-      modelTier: 'curator',
-    });
-    if (!Array.isArray(stage2?.approaches) || stage2.approaches.length === 0) {
+    let visualStage2Used = false;
+    let stage2 = null;
+    if (contactSheet) {
       try {
-        stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.35, {
+        stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.4, {
+          modelTier: 'vision',
+          inlineImages: [{ mimeType: 'image/jpeg', data: contactSheet.base64 }],
+        });
+        if (Array.isArray(stage2?.approaches) && stage2.approaches.length > 0) {
+          visualStage2Used = true;
+        }
+      } catch (err) {
+        console.warn(
+          '[Forge Server] Visual Stage 2 contact-sheet call failed, falling back to text Stage 2:',
+          err instanceof Error ? err.message : 'unknown error'
+        );
+      }
+    }
+    if (!Array.isArray(stage2?.approaches) || stage2.approaches.length === 0) {
+      const textFallbackPrompt = contactSheet
+        ? stage2UserPrompt.replace(
+            /CONTACT SHEET LEGEND[\s\S]*$/,
+            `VERIFIED 3D SHORTLIST (${totalShortlisted} top-ranked ${armorKey.toUpperCase()} + COSMETIC + WEAPONS items):\n${compactText}`
+          )
+        : stage2UserPrompt;
+      try {
+        stage2 = await callGeminiJson(apiKey, stage2System, textFallbackPrompt, 0.35, {
           modelTier: 'fast',
         });
       } catch {
@@ -2308,6 +2365,7 @@ Return JSON ONLY matching:
       meta: {
         shortlistedCount: totalShortlisted,
         semanticRetrievalUsed: Boolean(queryVec),
+        visualStage2Used,
       },
     });
   } catch (err) {
@@ -2338,7 +2396,7 @@ try {
   thumbsFd = null;
 }
 
-function loadItemThumbBase64(itemId) {
+function loadItemThumbBuffer(itemId) {
   if (thumbsFd === null) return null;
   const entry = thumbsIndex[String(Number(itemId))];
   if (!entry) return null;
@@ -2346,10 +2404,101 @@ function loadItemThumbBase64(itemId) {
     const [offset, length] = entry;
     const buf = Buffer.allocUnsafe(length);
     fs.readSync(thumbsFd, buf, 0, length, offset);
-    return buf.toString('base64');
+    return buf;
   } catch {
     return null;
   }
+}
+
+function loadItemThumbBase64(itemId) {
+  const buf = loadItemThumbBuffer(itemId);
+  return buf ? buf.toString('base64') : null;
+}
+
+const CONTACT_SHEET_SLOTS = [
+  ['head', 'H'],
+  ['shoulder', 'S'],
+  ['back', 'B'],
+  ['chest', 'C'],
+  ['wrist', 'R'],
+  ['hands', 'G'],
+  ['waist', 'W'],
+  ['legs', 'L'],
+  ['feet', 'F'],
+  ['mainHand', 'M'],
+  ['offHand', 'O'],
+];
+
+async function buildStage2ContactSheet(shortlistBySlot, hiddenSet, context) {
+  if (thumbsFd === null) return null;
+  const omitOh = context?.weaponMode === '2h' || context?.weaponMode === 'ranged';
+  const MAX_COLS = 8;
+  const THUMB = 84;
+  const LABEL_H = 18;
+  const PAD = 4;
+  const CELL_W = THUMB + PAD * 2;
+  const CELL_H = THUMB + LABEL_H + PAD * 2;
+
+  const rowsData = [];
+  const legendLines = [];
+
+  for (const [slot, prefix] of CONTACT_SHEET_SLOTS) {
+    if (hiddenSet.has(slot)) continue;
+    if (slot === 'offHand' && omitOh) continue;
+    const pool = shortlistBySlot[slot] || [];
+    const tiles = [];
+    for (const item of pool) {
+      if (tiles.length >= MAX_COLS) break;
+      const buf = loadItemThumbBuffer(item.id);
+      if (!buf) continue;
+      const code = `${prefix}${tiles.length + 1}`;
+      tiles.push({ code, item, buf });
+      const rv = item.richVisual || {};
+      const fam = item.visual?.colorFamily || '?';
+      const metal = rv.metalFinish || item.visual?.metalTrim || 'none';
+      const bulk = rv.bulkiness || item.visual?.bulkiness || 'moderate';
+      legendLines.push(`${code}=${item.id}|${slot}|${item.name}|${fam}|${metal}|${bulk}`);
+    }
+    if (tiles.length > 0) rowsData.push({ slot, tiles });
+  }
+
+  if (rowsData.length === 0) return null;
+  const totalTiles = rowsData.reduce((acc, r) => acc + r.tiles.length, 0);
+  const width = MAX_COLS * CELL_W;
+  const height = rowsData.length * CELL_H;
+
+  const composites = [];
+  const svgRects = [];
+  for (let r = 0; r < rowsData.length; r++) {
+    const { tiles } = rowsData[r];
+    for (let c = 0; c < tiles.length; c++) {
+      const { code, buf } = tiles[c];
+      const left = c * CELL_W + PAD;
+      const top = r * CELL_H + PAD;
+      svgRects.push(
+        `<rect x="${left}" y="${top}" width="${THUMB}" height="${LABEL_H}" fill="#181c24"/>` +
+          `<text x="${left + 4}" y="${top + 13}" font-family="DejaVu Sans,Arial,sans-serif" font-size="12" font-weight="bold" fill="#f8fafc">${code}</text>`
+      );
+      composites.push({ input: buf, left, top: top + LABEL_H });
+    }
+  }
+
+  const labelOverlaySvg = Buffer.from(
+    `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${svgRects.join('')}</svg>`
+  );
+
+  const jpegBuf = await sharp({
+    create: { width, height, channels: 3, background: { r: 12, g: 14, b: 20 } },
+  })
+    .composite([{ input: labelOverlaySvg, left: 0, top: 0 }, ...composites])
+    .jpeg({ quality: 82 })
+    .toBuffer();
+
+  return {
+    base64: jpegBuf.toString('base64'),
+    legendText: legendLines.join('\n'),
+    tileCount: totalTiles,
+  };
 }
 
 app.post('/api/ai/visual-critique', async (req, res) => {

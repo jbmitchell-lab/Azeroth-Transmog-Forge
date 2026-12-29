@@ -167,8 +167,29 @@ export function App() {
   const [isEnhancingAi, setIsEnhancingAi] = useState(false);
   const [isForging, setIsForging] = useState(false);
   const [isPolishing, setIsPolishing] = useState(false);
+  const [autoPolishEnabled, setAutoPolishEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('azeroth_forge_auto_polish_v1');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [autoPolishNonce, setAutoPolishNonce] = useState(0);
   const [lastForgedPrompt, setLastForgedPrompt] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  const handleToggleAutoPolish = useCallback(() => {
+    setAutoPolishEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('azeroth_forge_auto_polish_v1', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   const armoryAbortRef = useRef<AbortController | null>(null);
   const rawArmoryProfileRef = useRef<ResolvedCharacterProfile | null>(null);
@@ -301,6 +322,7 @@ export function App() {
           if (aiHidden.length > 0) setHiddenSlots(aiHidden);
           if (enhanced.parsed.constraints.hideHeadRequested || aiHidden.includes('head')) setHideHead(true);
           if (enhanced.parsed.constraints.hideBackRequested || aiHidden.includes('back')) setHideBack(true);
+          setAutoPolishNonce((n) => n + 1);
         } catch (err) {
           setStatusNotice(
             `Gemini AI Director skipped (${
@@ -689,6 +711,189 @@ export function App() {
     }
   }, [characterAnchor]);
 
+  const lastAutoPolishedNonceRef = useRef(0);
+
+  const runVisualPolish = useCallback(
+    async (tweakText?: string, isAuto = false) => {
+      const snapshot = await viewerCaptureRef.current?.();
+      if (!snapshot) {
+        if (!isAuto) {
+          setLastTweakNote(
+            'Wait for the 3D character to finish rendering before running Visual Polish.'
+          );
+        }
+        return;
+      }
+      const currentSlots: Partial<Record<EquipSlot, number>> = {};
+      const nextSeen: Partial<Record<EquipSlot, number[]>> = {
+        ...seenPolishIdsRef.current,
+      };
+      for (const [slotKey, assignment] of Object.entries(displayApproach.slots)) {
+        const s = slotKey as EquipSlot;
+        if (
+          assignment?.item?.id &&
+          !hiddenSlots.includes(s) &&
+          !(s === 'head' && hideHead) &&
+          !(s === 'back' && hideBack)
+        ) {
+          currentSlots[s] = assignment.item.id;
+          const existing = nextSeen[s] ?? [];
+          if (!existing.includes(assignment.item.id)) {
+            nextSeen[s] = [...existing, assignment.item.id].slice(-18);
+          }
+        }
+      }
+      seenPolishIdsRef.current = nextSeen;
+
+      setIsPolishing(true);
+      if (!isAuto) setStatusNotice(null);
+      setLastTweakNote(
+        isAuto
+          ? 'Auto-Polishing live 3D render with Gemini Vision…'
+          : tweakText
+            ? `Inspecting 3D render & searching full DB for "${tweakText}"…`
+            : 'Inspecting live 3D render & comparing fresh DB candidates side-by-side…'
+      );
+      try {
+        const polish = await requestVisualPolish({
+          imageBase64: snapshot,
+          currentSlots,
+          lockedItems: lockedSlots,
+          prompt: forgeResult.parsed.rawPrompt,
+          refinementText: tweakText,
+          excludeIdsBySlot: nextSeen,
+          result: forgeResult,
+          apiKey: geminiKey,
+        });
+
+        const swaps = Object.entries(polish.replacements || {});
+        if (swaps.length > 0) {
+          for (const [slotKey, rep] of swaps) {
+            const s = slotKey as EquipSlot;
+            if (rep?.id) {
+              const prevArr = seenPolishIdsRef.current[s] ?? [];
+              if (!prevArr.includes(rep.id)) {
+                seenPolishIdsRef.current[s] = [...prevArr, rep.id].slice(-18);
+              }
+            }
+          }
+          setForgeResult((prev) => {
+            const nextApproaches = prev.approaches.map((app) => {
+              if (app.id !== activeCategory.id) return app;
+
+              const applyPolish = (target: typeof app) => {
+                const updatedSlots = { ...target.slots };
+                for (const [slotKey, rep] of swaps) {
+                  const s = slotKey as EquipSlot;
+                  if (!rep?.id) continue;
+                  const newItem = getItemById(rep.id);
+                  if (!newItem) continue;
+                  const prevSlot = updatedSlots[s];
+                  const prevItem = prevSlot?.item;
+                  const nextAlts =
+                    prevSlot && prevItem
+                      ? [
+                          prevItem,
+                          ...prevSlot.alternatives.filter((a) => a.id !== newItem.id),
+                        ].slice(0, 6)
+                      : [];
+                  updatedSlots[s] = {
+                    slot: s,
+                    item: newItem,
+                    isAnchorPiece: false,
+                    rationale: rep.rationale,
+                    alternatives: nextAlts,
+                  };
+                }
+
+                return computeApproachMetricsAndUrls(
+                  {
+                    ...target,
+                    slots: updatedSlots,
+                    artDirectionBrief: target.artDirectionBrief
+                      ? {
+                          ...target.artDirectionBrief,
+                          colorAudit: `${isAuto ? 'Auto-Polish' : 'Visual Polish'} (${swaps.length} swap${swaps.length === 1 ? '' : 's'}): ${polish.critique}`,
+                        }
+                      : undefined,
+                  },
+                  prev.parsed,
+                  hideHead,
+                  hideBack,
+                  hiddenSlots
+                );
+              };
+
+              if (app.variants && app.variants.length > 0) {
+                const nextVariants = app.variants.map((v, idx) =>
+                  idx === activeVariantIndex ? applyPolish(v) : v
+                );
+                return { ...nextVariants[0], variants: nextVariants };
+              }
+              return applyPolish(app);
+            });
+            return { ...prev, approaches: nextApproaches };
+          });
+          const badge = isAuto
+            ? 'Auto-Polish'
+            : polish.sideBySideUsed
+              ? 'Side-by-Side 3D Match'
+              : 'Visual Polish';
+          setLastTweakNote(
+            `${badge} swapped ${swaps.length} slot${swaps.length === 1 ? '' : 's'} (${swaps.map(([s]) => s).join(', ')}): ${polish.critique}`
+          );
+        } else {
+          setLastTweakNote(
+            `${isAuto ? 'Auto-Polish' : 'Visual Polish'} check passed: ${polish.critique}`
+          );
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'network error';
+        if (!isAuto) {
+          setLastTweakNote(`Visual Polish skipped (${msg}).`);
+          setStatusNotice(`Visual Polish skipped (${msg}).`);
+        } else {
+          setLastTweakNote(null);
+        }
+      } finally {
+        setIsPolishing(false);
+      }
+    },
+    [
+      activeCategory.id,
+      activeVariantIndex,
+      displayApproach.slots,
+      forgeResult,
+      geminiKey,
+      hideBack,
+      hideHead,
+      hiddenSlots,
+      lockedSlots,
+    ]
+  );
+
+  useEffect(() => {
+    if (!autoPolishEnabled) return;
+    if (autoPolishNonce === 0 || autoPolishNonce === lastAutoPolishedNonceRef.current) return;
+    if (isEnhancingAi || isForging || isPolishing) return;
+    if (!geminiKey.trim() && !serverGeminiConfigured) return;
+
+    const timer = window.setTimeout(() => {
+      lastAutoPolishedNonceRef.current = autoPolishNonce;
+      void runVisualPolish(undefined, true);
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [
+    autoPolishEnabled,
+    autoPolishNonce,
+    geminiKey,
+    isEnhancingAi,
+    isForging,
+    isPolishing,
+    runVisualPolish,
+    serverGeminiConfigured,
+  ]);
+
   return (
     <div className="forge-app">
       <ForgeHeader
@@ -890,136 +1095,10 @@ export function App() {
             isRefining={isEnhancingAi || isForging}
             canVisualPolish={Boolean(geminiKey.trim() || serverGeminiConfigured)}
             isPolishing={isPolishing}
-            onVisualPolish={async (tweakText) => {
-              const snapshot = await viewerCaptureRef.current?.();
-              if (!snapshot) {
-                setLastTweakNote(
-                  'Wait for the 3D character to finish rendering before running Visual Polish.'
-                );
-                return;
-              }
-              const currentSlots: Partial<Record<EquipSlot, number>> = {};
-              const nextSeen: Partial<Record<EquipSlot, number[]>> = {
-                ...seenPolishIdsRef.current,
-              };
-              for (const [slotKey, assignment] of Object.entries(displayApproach.slots)) {
-                const s = slotKey as EquipSlot;
-                if (
-                  assignment?.item?.id &&
-                  !hiddenSlots.includes(s) &&
-                  !(s === 'head' && hideHead) &&
-                  !(s === 'back' && hideBack)
-                ) {
-                  currentSlots[s] = assignment.item.id;
-                  const existing = nextSeen[s] ?? [];
-                  if (!existing.includes(assignment.item.id)) {
-                    nextSeen[s] = [...existing, assignment.item.id].slice(-18);
-                  }
-                }
-              }
-              seenPolishIdsRef.current = nextSeen;
-
-              setIsPolishing(true);
-              setStatusNotice(null);
-              setLastTweakNote(
-                tweakText
-                  ? `Inspecting 3D render & searching full DB for "${tweakText}"…`
-                  : 'Inspecting live 3D render & comparing fresh DB candidates side-by-side…'
-              );
-              try {
-                const polish = await requestVisualPolish({
-                  imageBase64: snapshot,
-                  currentSlots,
-                  lockedItems: lockedSlots,
-                  prompt: forgeResult.parsed.rawPrompt,
-                  refinementText: tweakText,
-                  excludeIdsBySlot: nextSeen,
-                  result: forgeResult,
-                  apiKey: geminiKey,
-                });
-
-                const swaps = Object.entries(polish.replacements || {});
-                if (swaps.length > 0) {
-                  for (const [slotKey, rep] of swaps) {
-                    const s = slotKey as EquipSlot;
-                    if (rep?.id) {
-                      const prevArr = seenPolishIdsRef.current[s] ?? [];
-                      if (!prevArr.includes(rep.id)) {
-                        seenPolishIdsRef.current[s] = [...prevArr, rep.id].slice(-18);
-                      }
-                    }
-                  }
-                  setForgeResult((prev) => {
-                    const nextApproaches = prev.approaches.map((app) => {
-                      if (app.id !== activeCategory.id) return app;
-
-                      const applyPolish = (target: typeof app) => {
-                        const updatedSlots = { ...target.slots };
-                        for (const [slotKey, rep] of swaps) {
-                          const s = slotKey as EquipSlot;
-                          if (!rep?.id) continue;
-                          const newItem = getItemById(rep.id);
-                          if (!newItem) continue;
-                          const prevSlot = updatedSlots[s];
-                          const prevItem = prevSlot?.item;
-                          const nextAlts =
-                            prevSlot && prevItem
-                              ? [
-                                  prevItem,
-                                  ...prevSlot.alternatives.filter((a) => a.id !== newItem.id),
-                                ].slice(0, 6)
-                              : [];
-                          updatedSlots[s] = {
-                            slot: s,
-                            item: newItem,
-                            isAnchorPiece: false,
-                            rationale: rep.rationale,
-                            alternatives: nextAlts,
-                          };
-                        }
-
-                        return computeApproachMetricsAndUrls(
-                          {
-                            ...target,
-                            slots: updatedSlots,
-                            artDirectionBrief: target.artDirectionBrief
-                              ? {
-                                  ...target.artDirectionBrief,
-                                  colorAudit: `Visual Polish (${swaps.length} swap${swaps.length === 1 ? '' : 's'}): ${polish.critique}`,
-                                }
-                              : undefined,
-                          },
-                          prev.parsed,
-                          hideHead,
-                          hideBack,
-                          hiddenSlots
-                        );
-                      };
-
-                      if (app.variants && app.variants.length > 0) {
-                        const nextVariants = app.variants.map((v, idx) =>
-                          idx === activeVariantIndex ? applyPolish(v) : v
-                        );
-                        return { ...nextVariants[0], variants: nextVariants };
-                      }
-                      return applyPolish(app);
-                    });
-                    return { ...prev, approaches: nextApproaches };
-                  });
-                  const badge = polish.sideBySideUsed ? 'Side-by-Side 3D Match' : 'Visual Polish';
-                  setLastTweakNote(
-                    `${badge} swapped ${swaps.length} slot${swaps.length === 1 ? '' : 's'} (${swaps.map(([s]) => s).join(', ')}): ${polish.critique}`
-                  );
-                } else {
-                  setLastTweakNote(`Visual Polish check passed: ${polish.critique}`);
-                }
-              } catch (err) {
-                const msg = err instanceof Error ? err.message : 'network error';
-                setLastTweakNote(`Visual Polish skipped (${msg}).`);
-                setStatusNotice(`Visual Polish skipped (${msg}).`);
-              } finally {
-                setIsPolishing(false);
-              }
+            autoPolishEnabled={autoPolishEnabled}
+            onToggleAutoPolish={handleToggleAutoPolish}
+            onVisualPolish={(tweakText) => {
+              void runVisualPolish(tweakText, false);
             }}
           />
         </div>

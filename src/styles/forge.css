@@ -3204,6 +3204,32 @@ body::after {
   color: #fef3c7;
 }
 
+.refine-bar__autopolish {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  padding: 0.38rem 0.6rem;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.55);
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.refine-bar__autopolish--on {
+  border-color: rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+}
+
+.refine-bar__autopolish:hover {
+  border-color: rgba(56, 189, 248, 0.75);
+  color: #f0f9ff;
+}
+
 .refine-bar__result {
   display: flex;
   align-items: flex-start;

@@ -52,6 +52,8 @@ interface OutfitInspectorProps {
   onVisualPolish: (tweakText?: string) => void;
   isPolishing: boolean;
   canVisualPolish: boolean;
+  autoPolishEnabled: boolean;
+  onToggleAutoPolish: () => void;
   hasForgedOutfit?: boolean;
   onRateOutfit?: (rating: 'up' | 'down') => void;
   lastTweakNote?: string | null;
@@ -174,6 +176,8 @@ export function OutfitInspector({
   onVisualPolish,
   isPolishing,
   canVisualPolish,
+  autoPolishEnabled,
+  onToggleAutoPolish,
   hasForgedOutfit = true,
   onRateOutfit,
   lastTweakNote,
@@ -398,6 +402,17 @@ export function OutfitInspector({
               {isPolishing ? <Loader2 size={13} className="spin-icon" /> : <Sparkles size={13} />}
               <span>{isPolishing ? 'Inspecting 3D…' : 'Visual Polish'}</span>
             </button>
+            {canVisualPolish && (
+              <button
+                type="button"
+                className={`refine-bar__autopolish ${autoPolishEnabled ? 'refine-bar__autopolish--on' : ''}`}
+                onClick={onToggleAutoPolish}
+                title="Automatically run 1 live 3D Visual Polish pass after each Forge finishes rendering"
+                aria-pressed={autoPolishEnabled}
+              >
+                <span>Auto-Polish: {autoPolishEnabled ? 'ON' : 'OFF'}</span>
+              </button>
+            )}
           </div>
           {lastTweakNote && (
             <div className="refine-bar__result" role="status">
