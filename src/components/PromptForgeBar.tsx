@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -10,22 +10,16 @@ import {
   Shield,
   Sparkles,
   UserCheck,
-  UserPlus,
   X,
 } from 'lucide-react';
 import { CLASSES, RACES } from '../data/wowMetadata';
-import { POPULAR_REALMS } from '../data/wowRealms';
-import {
-  getSavedCharacters,
-  removeSavedCharacter,
-  type SavedCharacterSummary,
-} from '../engine/armoryClient';
 import type {
   CharacterAnchorState,
   CharacterPosture,
   ParsedPrompt,
   WowRegion,
 } from '../types/transmog';
+import { CharacterSwitcherDropdown } from './CharacterSwitcherDropdown';
 
 interface PromptForgeBarProps {
   promptValue: string;
@@ -82,25 +76,9 @@ export function PromptForgeBar({
   hasAiEnabled,
   onOpenAiSettings,
 }: PromptForgeBarProps) {
-  const [importOpen, setImportOpen] = useState(false);
-  const [charNameInput, setCharNameInput] = useState('');
-  const [realmInput, setRealmInput] = useState('Moon Guard');
-  const [regionInput, setRegionInput] = useState<WowRegion>('us');
-  const [removedKeys, setRemovedKeys] = useState<string[]>([]);
-  const savedChars: SavedCharacterSummary[] = getSavedCharacters().filter(
-    (c) => !removedKeys.includes(c.key)
-  );
-
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     onSubmitPrompt(promptValue);
-  };
-
-  const handleImportSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!charNameInput.trim() || !realmInput.trim()) return;
-    onImportCharacter(charNameInput.trim(), realmInput.trim(), regionInput);
-    setImportOpen(false);
   };
 
   const activeRegion =
@@ -112,6 +90,11 @@ export function PromptForgeBar({
     <section className="prompt-forge" aria-label="Natural-Language Transmog Request">
       <form className="prompt-form" onSubmit={handleSubmit}>
         <div className="prompt-input-wrap">
+          <CharacterSwitcherDropdown
+            characterAnchor={characterAnchor}
+            onImportCharacter={onImportCharacter}
+            onDetachCharacter={onDetachCharacter}
+          />
           <Search className="prompt-input-icon" size={18} aria-hidden="true" />
           <label htmlFor="transmog-prompt-input" className="sr-only">
             Describe your desired World of Warcraft transmog or specify a character and server
@@ -124,16 +107,6 @@ export function PromptForgeBar({
             onChange={(e) => onPromptChange(e.target.value)}
             placeholder='Describe your transmog (e.g. "crimson pirate warrior, no helm, axes") or name a toon ("Tugwater on Moon Guard")…'
           />
-          <button
-            id="btn-toggle-armory-import"
-            type="button"
-            className={`btn-armory-toggle ${importOpen ? 'btn-armory-toggle--open' : ''}`}
-            onClick={() => setImportOpen((v) => !v)}
-            title="Import a WoW character by Name & Realm via Raider.IO"
-          >
-            <UserPlus size={15} />
-            <span>Import Toon</span>
-          </button>
           <button
             id="btn-forge-transmog"
             type="submit"
@@ -157,120 +130,6 @@ export function PromptForgeBar({
           </button>
         </div>
       </form>
-
-      {/* Collapsible Manual Armory Character Import Form */}
-      {importOpen && (
-        <form
-          className="armory-import-bar"
-          onSubmit={handleImportSubmit}
-          aria-label="Import Character from Raider.IO Armory"
-        >
-          <div className="armory-import-bar__fields">
-            <div className="intent-field">
-              <label htmlFor="armory-name-input">Character Name</label>
-              <input
-                id="armory-name-input"
-                type="text"
-                className="armory-text-input"
-                value={charNameInput}
-                onChange={(e) => setCharNameInput(e.target.value)}
-                placeholder="e.g. Tugwater"
-                required
-              />
-            </div>
-
-            <div className="intent-field">
-              <label htmlFor="armory-realm-input">Realm / Server</label>
-              <input
-                id="armory-realm-input"
-                type="text"
-                list="popular-wow-realms"
-                className="armory-text-input"
-                value={realmInput}
-                onChange={(e) => setRealmInput(e.target.value)}
-                placeholder="e.g. Moon Guard"
-                required
-              />
-              <datalist id="popular-wow-realms">
-                {POPULAR_REALMS.map((r) => (
-                  <option key={r} value={r} />
-                ))}
-              </datalist>
-            </div>
-
-            <div className="intent-field intent-field--compact">
-              <label htmlFor="armory-region-select">Region</label>
-              <select
-                id="armory-region-select"
-                value={regionInput}
-                onChange={(e) => setRegionInput(e.target.value as WowRegion)}
-              >
-                {REGIONS.map((reg) => (
-                  <option key={reg} value={reg}>
-                    {reg.toUpperCase()}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="armory-import-bar__actions">
-            <button id="btn-submit-armory-import" type="submit" className="btn-primary">
-              <UserCheck size={14} />
-              <span>Anchor Character Base</span>
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => setImportOpen(false)}
-            >
-              Cancel
-            </button>
-          </div>
-
-          {savedChars.length > 0 && (
-            <div className="saved-roster">
-              <span className="saved-roster__label">Recent / Saved Characters:</span>
-              <div className="saved-roster__list">
-                {savedChars.map((sc) => (
-                  <div key={sc.key} className="saved-char-chip">
-                    <button
-                      type="button"
-                      className="saved-char-chip__select"
-                      onClick={() => {
-                        onImportCharacter(sc.name, sc.realmName, sc.region);
-                        setImportOpen(false);
-                      }}
-                    >
-                      {sc.thumbnailUrl && (
-                        <img src={sc.thumbnailUrl} alt="" className="saved-char-chip__avatar" />
-                      )}
-                      <span>
-                        <strong>{sc.name}</strong> · {sc.realmName} ({sc.region.toUpperCase()})
-                      </span>
-                      <span className="saved-char-chip__meta">
-                        {sc.className}
-                        {sc.itemLevel ? ` · ${sc.itemLevel}` : ''}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="saved-char-chip__remove"
-                      title="Remove from recent characters"
-                      onClick={() => {
-                        removeSavedCharacter(sc.key);
-                        setRemovedKeys((prev) => [...prev, sc.key]);
-                      }}
-                    >
-                      <X size={11} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </form>
-      )}
 
       {/* Active Character Anchor Banner (Shown ONLY in character-anchored mode) */}
       {characterAnchor.status !== 'idle' && (
