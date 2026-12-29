@@ -1480,7 +1480,8 @@ export function applyAiCuratedResult(
     anchorSlots?: string[];
     colorAudit?: string;
     picks?: Record<string, { id: number; rationale?: string }>;
-  }[]
+  }[],
+  authoritativePicks = false
 ): ForgeResult {
   const mergedConstraints: PromptConstraints = {
     ...baseResult.parsed.constraints,
@@ -1558,6 +1559,9 @@ export function applyAiCuratedResult(
     let aiAnchorPalette: AnchorPalette | undefined;
 
     if (match.picks) {
+      if (authoritativePicks) {
+        for (const slot of VISIBLE_SLOTS) if (!match.picks[slot]) delete updatedSlots[slot];
+      }
       // Capture anchor palette from first AI anchor pick for color-coordinated alternatives
       for (const aSlot of match.anchorSlots ?? ['chest', 'shoulder', 'head', 'mainHand']) {
         const pick = match.picks[aSlot];
@@ -1592,7 +1596,7 @@ export function applyAiCuratedResult(
           slot !== 'shirt' &&
           slot !== 'tabard' &&
           !(mergedConstraints.hiddenSlots ?? []).includes(slot) &&
-          aiAnchorPalette
+          aiAnchorPalette && !authoritativePicks
         ) {
           const reharmonized = getSlotCandidates(slot, nextParsed).sort(
             (a, b) =>

@@ -434,7 +434,21 @@ export interface TransmogApproach {
   variants?: TransmogApproach[];
 }
 
+export type ForgeQualityMode = 'fast' | 'visual' | 'deep';
+
+export interface VisualIntentSummary {
+  fantasy: string;
+  dominantColors: string[];
+  accentColors: string[];
+  excludedColors: string[];
+  hiddenSlots: string[];
+  requireObtainable: boolean;
+}
+
 export interface ForgeResult {
+  visualIntent?: VisualIntentSummary;
+  optimizationWarnings?: string[];
+  visualRetrievalUsed?: boolean;
   parsed: ParsedPrompt;
   approaches: TransmogApproach[];
   generatedAt: string;

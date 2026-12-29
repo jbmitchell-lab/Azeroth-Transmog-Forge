@@ -27,3 +27,5 @@ Build for production:
 ```bash
 npm run build
 ```
+
+See [Visual outfit generation](VISUAL-GENERATION.md) for quality modes and evaluation commands.

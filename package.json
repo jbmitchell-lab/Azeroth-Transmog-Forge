@@ -12,7 +12,9 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "sync:db2": "python3 scripts/sync-db2.py",
-    "eval": "node scripts/eval-forge.mjs"
+    "eval": "node scripts/eval-forge.mjs",
+    "test:visual": "node --test scripts/visual-outfit.test.mjs",
+    "eval:outfits": "node scripts/compare-outfit-optimizer.mjs"
   },
   "dependencies": {
     "express": "^5.3.0",

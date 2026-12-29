@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { rerankVisualAnchors } from './visualRetrieval.mjs';
+import { buildVisualIntent, optimizeOutfit, scoreColorRoles, checkVisualIntentViolation } from './visualOutfitOptimizer.mjs';
 import express from 'express';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -1364,6 +1366,7 @@ function scoreItemForBrief(
   // 1c. Unified perceptual CIELAB color + material/bulk/glow/ornateness/robe/skull constraints
   const isWeaponSlot = item.slot === 'mainHand' || item.slot === 'offHand';
   score += scoreItemVisualConstraints(item, reqs);
+  score += scoreColorRoles(item, reqs);
 
   // 2. Tone & silly/novelty guard
   const targetTone = String(stage1.targetTone || '').toLowerCase();
@@ -1596,9 +1599,9 @@ function shortlistCatalogForBrief(
     // (exact weapon subtype, zero plate, no robes, no forbidden colors, no novelty wings/sandals, true color),
     // restrict the shortlist to compliant items so Gemini Stage 2 can focus purely on aesthetic harmony!
     const compliant = visualReqs
-      ? entries.filter((e) => !checkHardConstraintViolation(e.item, slot, visualReqs))
+      ? entries.filter((e) => !checkVisualIntentViolation(e.item, slot, visualReqs))
       : entries;
-    const activePool = compliant.length >= 2 ? compliant : entries;
+    const activePool = compliant;
     const picked = activePool.slice(0, PER_SLOT_LIMIT);
     const lockedId = Number(lockedBySlot[slot] || 0);
     if (lockedId && !picked.some((e) => e.item.id === lockedId)) {
@@ -1943,7 +1946,7 @@ app.post('/api/ai/forge', async (req, res) => {
 
     // STAGE 1: Concept Expansion -> Structured RichVisualSpec Art Direction Brief
     const stage1System = `You are the Master Transmog Art Director for World of Warcraft.
-TREAT THE USER'S PROMPT AS STARTER CLUES, NOT A LITERAL FILTER LIST.
+Treat explicit requests and exclusions as authoritative. Invent details only for unspecified attributes. Never turn an excluded word into a positive theme.
 Even if the player only wrote 4–10 words, invent a complete, opinionated, cohesive Art Direction Brief for ALL unspecified slots so the final outfit looks intentionally designed from head to toe.
 If lockedItems or a refinementInstruction are provided, treat the locked items' verified 3D colors/metalFinish as the immutable visual anchor and apply the refinementInstruction to all unlocked slots.
 Honor all explicit negations strictly (e.g. "do not show his shoulders" -> hiddenSlots: ["shoulder"]).
@@ -2031,8 +2034,9 @@ Return JSON ONLY with this exact schema:
       ? context.armorType
       : 'Mail';
     const eligibleItems = eligibleItemsByArmorType[armorKey] || [];
-    const visualReqs = extractVisualConstraints(prompt, refinementInstruction, stage1);
-    const { shortlistBySlot, compactText, totalShortlisted } = shortlistCatalogForBrief(
+    const intent = buildVisualIntent(prompt, refinementInstruction, stage1);
+    const visualReqs = intent.visual;
+    let { shortlistBySlot, compactText, totalShortlisted } = shortlistCatalogForBrief(
       eligibleItems,
       stage1,
       context,
@@ -2100,6 +2104,15 @@ Return JSON ONLY matching:
   ]
 }`;
 
+    let visualRetrievalUsed = false;
+    if (qualityMode === 'visual' || qualityMode === 'deep') {
+      try {
+        visualRetrievalUsed = await rerankVisualAnchors({ apiKey, prompt, refinement: refinementInstruction, shortlistBySlot, loadThumb: loadItemThumbBase64, callModel: callGeminiJson });
+        if (visualRetrievalUsed) compactText = [COMPACT_HEADER, ...Object.values(shortlistBySlot).flat().map(formatCompactCatalogRow)].join('\n');
+      } catch (err) {
+        console.warn('[Forge Server] Visual retrieval unavailable; using catalog ranking:', err instanceof Error ? err.message : 'unknown error');
+      }
+    }
     const hardDirectiveLines = [];
     if (visualReqs.requestedColors.size > 0) {
       const colorList = Array.from(visualReqs.requestedColors).join(', ');
@@ -2209,6 +2222,7 @@ Return JSON ONLY matching:
     }
 
     // Strictly validate every single ID, enforce lockedItems, and run the deterministic Coherence Auditor on ALL 3 directions!
+    const optimizationWarnings = new Set();
     const sanitizedApproaches = rawApproaches.map((app) => {
       const cleanPicks = {};
       const rawPicksObj =
@@ -2292,6 +2306,13 @@ Return JSON ONLY matching:
         }
       }
 
+      const optimized = optimizeOutfit({
+        shortlistBySlot, picks: cleanPicks, lockedItems: lockedItems || {}, hiddenSlots: hiddenSet,
+        intent, weaponMode: context?.weaponMode, isTwoHanded: isTwoHandedServerItem,
+      });
+      for (const warning of optimized.warnings) optimizationWarnings.add(warning);
+      for (const slot of Object.keys(cleanPicks)) delete cleanPicks[slot];
+      Object.assign(cleanPicks, optimized.picks);
       return {
         id: app.id,
         conceptName: typeof app.conceptName === 'string' ? app.conceptName.slice(0, 90) : '',
@@ -2308,6 +2329,10 @@ Return JSON ONLY matching:
       meta: {
         shortlistedCount: totalShortlisted,
         semanticRetrievalUsed: Boolean(queryVec),
+        optimizer: "beam-search",
+        visualRetrievalUsed,
+        intent: intent.summary,
+        warnings: [...optimizationWarnings],
       },
     });
   } catch (err) {

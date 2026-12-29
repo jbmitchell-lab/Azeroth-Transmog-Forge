@@ -18,11 +18,17 @@ import type {
   CharacterAnchorState,
   CharacterPosture,
   ParsedPrompt,
+  ForgeQualityMode,
+  VisualIntentSummary,
   WowRegion,
 } from '../types/transmog';
 import { CharacterSwitcherDropdown } from './CharacterSwitcherDropdown';
 
 interface PromptForgeBarProps {
+  qualityMode: ForgeQualityMode;
+  onQualityModeChange: (mode: ForgeQualityMode) => void;
+  visualIntent?: VisualIntentSummary;
+  optimizationWarnings?: string[];
   promptValue: string;
   onPromptChange: (value: string) => void;
   onSubmitPrompt: (promptText: string) => void;
@@ -60,6 +66,7 @@ function formatWeaponModeLabel(mode?: 'mh-oh' | '2h' | 'dual' | 'ranged'): strin
 }
 
 export function PromptForgeBar({
+  qualityMode, onQualityModeChange, visualIntent, optimizationWarnings,
   promptValue,
   onPromptChange,
   onSubmitPrompt,
@@ -372,6 +379,27 @@ export function PromptForgeBar({
           </button>
         </div>
       </form>
+      <div className="intent-bar">
+        <div className="intent-field">
+          <label htmlFor="forge-quality">Generation quality</label>
+          <select id="forge-quality" value={qualityMode} onChange={e => onQualityModeChange(e.target.value as ForgeQualityMode)}>
+            <option value="fast">Fast</option>
+            <option value="visual">Visual matching</option>
+            <option value="deep">Deep review</option>
+          </select>
+        </div>
+        <span>{qualityMode === 'fast' ? 'Catalog and outfit ranking' : qualityMode === 'visual' ? 'Adds AI thumbnail comparison' : 'Adds thumbnail comparison and one rendered review'}</span>
+      </div>
+      {visualIntent && (
+        <details className="ai-mode-hint">
+          <summary>Interpretation of the last request</summary>
+          <p>{visualIntent.fantasy}</p>
+          <p>Dominant colors {visualIntent.dominantColors.join(', ') || 'unspecified'} · Accent colors {visualIntent.accentColors.join(', ') || 'unspecified'}</p>
+          <p>Excluded colors {visualIntent.excludedColors.join(', ') || 'none'} · Hidden slots {visualIntent.hiddenSlots.join(', ') || 'none'}</p>
+          <p>Edit the prompt above to correct the interpretation.</p>
+        </details>
+      )}
+      {optimizationWarnings?.map(warning => <p className="armory-transmog-warning" key={warning}>{warning}</p>)}
 
       {/* Compact inline status strip (only while busy or as a subtle 1-line summary) */}
       {isBusy && (

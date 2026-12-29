@@ -25,6 +25,7 @@ export function saveGeminiKey(key: string): void {
 }
 
 interface AiForgeApiResponse {
+  meta?: { optimizer?: string; visualRetrievalUsed?: boolean; intent?: import('../types/transmog').VisualIntentSummary; warnings?: string[] };
   stage1?: Partial<PromptConstraints> & { artDirectionBrief?: ArtDirectionBrief };
   approaches?: {
     id: string;
@@ -51,6 +52,7 @@ export async function enhanceWithGemini(
   options?: {
     lockedItems?: Partial<Record<import('../types/transmog').EquipSlot, number>>;
     refinementInstruction?: string;
+    qualityMode?: import('../types/transmog').ForgeQualityMode;
   }
 ): Promise<ForgeResult> {
   const caps = await getBackendCapabilities();
@@ -113,6 +115,7 @@ export async function enhanceWithGemini(
         approachesSummary,
         lockedItems: options?.lockedItems,
         refinementInstruction: options?.refinementInstruction,
+        qualityMode: options?.qualityMode ?? 'fast',
       }),
     });
 
@@ -122,7 +125,8 @@ export async function enhanceWithGemini(
     }
 
     const data = (await res.json()) as AiForgeApiResponse;
-    return applyAiCuratedResult(result, data.stage1, data.approaches ?? []);
+    const enhanced = applyAiCuratedResult(result, data.stage1, data.approaches ?? [], data.meta?.optimizer === 'beam-search');
+    return { ...enhanced, visualIntent: data.meta?.intent, optimizationWarnings: data.meta?.warnings, visualRetrievalUsed: data.meta?.visualRetrievalUsed };
   }
 
   // Path B: Direct Browser Fallback (for static GitHub Pages with BYOK key)
