@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApproachTabs } from './components/ApproachTabs';
 import { ForgeHeader } from './components/ForgeHeader';
 import { GeminiSettingsModal } from './components/GeminiSettingsModal';
+import { LegionArtifactPickerModal } from './components/LegionArtifactPickerModal';
 import { OutfitInspector } from './components/OutfitInspector';
 import { PromptForgeBar } from './components/PromptForgeBar';
 import {
@@ -10,6 +11,18 @@ import {
 } from './components/Viewer3D/InGameModelViewer';
 import { WowheadExportPanel } from './components/WowheadExportPanel';
 import { getCatalogSize, getItemById, loadExpandedDb2Catalog } from './data/itemCatalog';
+import {
+  applyLegionArtifactToProfile,
+  buildLegionArtifactTransmogItems,
+  findLegionArtifactSelection,
+  getLegionArtifactsForClass,
+  loadCharacterArtifact,
+  saveCharacterArtifact,
+  type LegionArtifactEntry,
+  type LegionArtifactSet,
+  type LegionArtifactTint,
+  type SavedCharacterArtifactSelection,
+} from './data/legionArtifactStore';
 import { THEME_PALETTES } from './data/wowMetadata';
 import { matchWowRealm, toRealmSlug } from './data/wowRealms';
 import { fetchCharacterFromRaiderIO } from './engine/armoryClient';
@@ -148,6 +161,9 @@ export function App() {
 
   const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiKey());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [artifactPickerOpen, setArtifactPickerOpen] = useState(false);
+  const [activeArtifactSelection, setActiveArtifactSelection] =
+    useState<SavedCharacterArtifactSelection | null>(null);
   const [isEnhancingAi, setIsEnhancingAi] = useState(false);
   const [isForging, setIsForging] = useState(false);
   const [isPolishing, setIsPolishing] = useState(false);
@@ -155,6 +171,7 @@ export function App() {
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const armoryAbortRef = useRef<AbortController | null>(null);
+  const rawArmoryProfileRef = useRef<ResolvedCharacterProfile | null>(null);
   const viewerCaptureRef = useRef<(() => Promise<string | null>) | null>(null);
   const seenPolishIdsRef = useRef<Partial<Record<EquipSlot, number[]>>>({});
   const restoredCharOnMountRef = useRef(false);
@@ -319,16 +336,20 @@ export function App() {
 
       if (outcome.ok) {
         saveActiveCharacterRef(ref);
+        rawArmoryProfileRef.current = outcome.profile;
+        const savedArt = loadCharacterArtifact(ref);
+        setActiveArtifactSelection(savedArt);
+        const effectiveProfile = applyLegionArtifactToProfile(outcome.profile, savedArt);
         setCharacterAnchor({
           status: 'resolved',
           reference: ref,
-          profile: outcome.profile,
+          profile: effectiveProfile,
         });
         if (showCurrentOnResolve) {
           setPreferredViewMode('current');
           setViewModeNonce((n) => n + 1);
         }
-        await synthesizeAndMaybeEnhance(promptText, overrides, outcome.profile);
+        await synthesizeAndMaybeEnhance(promptText, overrides, effectiveProfile);
       } else {
         setCharacterAnchor({
           status: outcome.kind,
@@ -482,6 +503,8 @@ export function App() {
   const handleDetachCharacter = useCallback(() => {
     armoryAbortRef.current?.abort();
     saveActiveCharacterRef(null);
+    rawArmoryProfileRef.current = null;
+    setActiveArtifactSelection(null);
     setCharacterAnchor({ status: 'idle' });
     synthesizeAndMaybeEnhance(promptInputRef.current, undefined, null);
   }, [synthesizeAndMaybeEnhance]);
@@ -579,6 +602,93 @@ export function App() {
     }
   };
 
+  const activeClassId =
+    characterAnchor.status === 'resolved' && characterAnchor.profile
+      ? characterAnchor.profile.classId
+      : forgeResult.parsed.wowClass.id;
+  const activeClassName =
+    characterAnchor.status === 'resolved' && characterAnchor.profile
+      ? characterAnchor.profile.className
+      : forgeResult.parsed.wowClass.name;
+  const hasLegionArtifacts = useMemo(
+    () => getLegionArtifactsForClass(activeClassId).length > 0,
+    [activeClassId]
+  );
+  const resolvedActiveArtifact = useMemo(
+    () => findLegionArtifactSelection(activeArtifactSelection),
+    [activeArtifactSelection]
+  );
+
+  const handleSelectLegionArtifact = useCallback(
+    (
+      artifact: LegionArtifactEntry,
+      set: LegionArtifactSet,
+      tint: LegionArtifactTint,
+      applyToForged: boolean
+    ) => {
+      const sel: SavedCharacterArtifactSelection = {
+        artifactId: artifact.artifactId,
+        setId: set.id,
+        modifierId: tint.mod,
+      };
+      setActiveArtifactSelection(sel);
+
+      if (
+        characterAnchor.status === 'resolved' &&
+        characterAnchor.reference &&
+        rawArmoryProfileRef.current
+      ) {
+        saveCharacterArtifact(characterAnchor.reference, sel);
+        const effectiveProfile = applyLegionArtifactToProfile(rawArmoryProfileRef.current, sel);
+        setCharacterAnchor({
+          status: 'resolved',
+          reference: characterAnchor.reference,
+          profile: effectiveProfile,
+        });
+        setForgeResult((prev) => ({
+          ...prev,
+          parsed: {
+            ...prev.parsed,
+            resolvedCharacter: effectiveProfile,
+          },
+        }));
+      }
+
+      if (applyToForged || characterAnchor.status !== 'resolved') {
+        const { mainHand, offHand } = buildLegionArtifactTransmogItems(artifact, set, tint);
+        handleSwapSlotItem('mainHand', mainHand);
+        if (offHand) {
+          handleSwapSlotItem('offHand', offHand);
+        }
+      }
+    },
+    [characterAnchor, handleSwapSlotItem]
+  );
+
+  const handleResetLegionArtifact = useCallback(() => {
+    if (
+      characterAnchor.status === 'resolved' &&
+      characterAnchor.reference &&
+      rawArmoryProfileRef.current
+    ) {
+      saveCharacterArtifact(characterAnchor.reference, null);
+      setActiveArtifactSelection(null);
+      const rawProfile = rawArmoryProfileRef.current;
+      setCharacterAnchor({
+        status: 'resolved',
+        reference: characterAnchor.reference,
+        profile: rawProfile,
+      });
+      setForgeResult((prev) => ({
+        ...prev,
+        parsed: {
+          ...prev.parsed,
+          resolvedCharacter: rawProfile,
+        },
+      }));
+    }
+  }, [characterAnchor]);
+
   return (
     <div className="forge-app">
       <ForgeHeader
@@ -616,6 +726,10 @@ export function App() {
           lastForgedPrompt={lastForgedPrompt}
           hasAiEnabled={Boolean(geminiKey.trim() || serverGeminiConfigured)}
           onOpenAiSettings={() => setSettingsOpen(true)}
+          hasLegionArtifacts={hasLegionArtifacts}
+          activeArtifactLabel={resolvedActiveArtifact?.set.name ?? null}
+          activeArtifactSwatch={resolvedActiveArtifact?.tint.swatch ?? null}
+          onOpenArtifactPicker={() => setArtifactPickerOpen(true)}
         />
 
         {statusNotice && (
@@ -918,6 +1032,27 @@ export function App() {
         catalogSize={catalogSize}
         onSaveKey={handleSaveGeminiKey}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      <LegionArtifactPickerModal
+        isOpen={artifactPickerOpen}
+        onClose={() => setArtifactPickerOpen(false)}
+        classId={activeClassId}
+        className={activeClassName}
+        activeSpecName={
+          characterAnchor.status === 'resolved'
+            ? characterAnchor.profile?.activeSpecName
+            : undefined
+        }
+        characterLabel={
+          characterAnchor.status === 'resolved' && characterAnchor.profile
+            ? `${characterAnchor.profile.name} (${characterAnchor.profile.realmName})`
+            : undefined
+        }
+        currentSelection={activeArtifactSelection}
+        hasForgedOutfit={hasForgedOutfit}
+        onSelectArtifact={handleSelectLegionArtifact}
+        onResetArtifact={handleResetLegionArtifact}
       />
     </div>
   );

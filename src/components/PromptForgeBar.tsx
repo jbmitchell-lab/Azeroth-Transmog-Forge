@@ -9,6 +9,7 @@ import {
   Search,
   Shield,
   Sparkles,
+  Swords,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -42,6 +43,10 @@ interface PromptForgeBarProps {
   lastForgedPrompt: string | null;
   hasAiEnabled: boolean;
   onOpenAiSettings: () => void;
+  hasLegionArtifacts: boolean;
+  activeArtifactLabel?: string | null;
+  activeArtifactSwatch?: string | null;
+  onOpenArtifactPicker: () => void;
 }
 
 const REGIONS: WowRegion[] = ['us', 'eu', 'kr', 'tw'];
@@ -75,6 +80,10 @@ export function PromptForgeBar({
   lastForgedPrompt,
   hasAiEnabled,
   onOpenAiSettings,
+  hasLegionArtifacts,
+  activeArtifactLabel,
+  activeArtifactSwatch,
+  onOpenArtifactPicker,
 }: PromptForgeBarProps) {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -141,6 +150,24 @@ export function PromptForgeBar({
               )}
             </div>
             <div className="char-strip-actions">
+              {hasLegionArtifacts && (
+                <button
+                  type="button"
+                  className={`char-strip-artifact-btn ${activeArtifactLabel ? 'char-strip-artifact-btn--active' : ''}`}
+                  onClick={onOpenArtifactPicker}
+                  title="Choose a Legion Artifact weapon appearance (saved per character)"
+                >
+                  {activeArtifactSwatch ? (
+                    <span
+                      className="char-strip-artifact-dot"
+                      style={{ backgroundColor: activeArtifactSwatch }}
+                    />
+                  ) : (
+                    <Swords size={12} />
+                  )}
+                  <span>{activeArtifactLabel || 'Legion Artifact'}</span>
+                </button>
+              )}
               <div className="region-switcher" role="group" aria-label="Switch Armory Region">
                 {REGIONS.map((reg) => (
                   <button
@@ -209,6 +236,16 @@ export function PromptForgeBar({
         <div className="armory-transmog-warning" role="status">
           <AlertCircle size={14} />
           <span>{characterAnchor.profile.armoryTransmogWarning}</span>
+          {hasLegionArtifacts && (
+            <button
+              type="button"
+              className="armory-warning-artifact-btn"
+              onClick={onOpenArtifactPicker}
+            >
+              <Swords size={12} />
+              Choose Legion Artifact
+            </button>
+          )}
         </div>
       )}
 
