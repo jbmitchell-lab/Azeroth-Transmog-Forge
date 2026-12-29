@@ -48,7 +48,7 @@ interface InGameModelViewerProps {
   resolvedCharacter?: ResolvedCharacterProfile;
   preferredViewMode?: ViewerPreviewMode;
   viewModeNonce?: number;
-  captureRef?: React.MutableRefObject<(() => string | null) | null>;
+  captureRef?: React.MutableRefObject<(() => Promise<string | null>) | null>;
 }
 
 const ANIMATION_OPTIONS = [
@@ -127,15 +127,32 @@ export function InGameModelViewer({
 
   useEffect(() => {
     if (!captureRef) return;
-    captureRef.current = () => {
-      const canvas = stageMountRef.current?.querySelector('canvas');
-      if (!canvas) return null;
-      try {
-        return canvas.toDataURL('image/jpeg', 0.88);
-      } catch {
-        return null;
-      }
-    };
+    captureRef.current = () =>
+      new Promise<string | null>((resolve) => {
+        const canvas = stageMountRef.current?.querySelector('canvas');
+        if (!canvas) {
+          resolve(null);
+          return;
+        }
+        // Wait for ZamModelViewer's active rAF draw cycle so the WebGL buffer is fresh
+        // without ever forcing preserveDrawingBuffer: true (which corrupts ZamModelViewer's depth buffer).
+        window.requestAnimationFrame(() => {
+          try {
+            const renderer = viewerRef.current?.renderer as
+              | { draw?: () => void; render?: () => void }
+              | undefined;
+            if (typeof renderer?.draw === 'function') renderer.draw();
+            else if (typeof renderer?.render === 'function') renderer.render();
+          } catch {
+            // Non-fatal; canvas already rendered in this rAF tick
+          }
+          try {
+            resolve(canvas.toDataURL('image/jpeg', 0.88));
+          } catch {
+            resolve(null);
+          }
+        });
+      });
     return () => {
       captureRef.current = null;
     };

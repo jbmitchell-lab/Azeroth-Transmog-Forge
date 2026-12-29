@@ -47,6 +47,46 @@ import type {
 const INITIAL_BOOTSTRAP_PROMPT =
   'dark iron elemental shaman stormcaller';
 
+const ACTIVE_CHARACTER_STORAGE_KEY = 'azeroth_forge_active_character';
+
+function loadActiveCharacterRef(): CharacterReference | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_CHARACTER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CharacterReference>;
+    if (
+      typeof parsed?.name === 'string' &&
+      parsed.name.trim() &&
+      typeof parsed?.realmSlug === 'string' &&
+      parsed.realmSlug.trim() &&
+      (parsed.region === 'us' || parsed.region === 'eu' || parsed.region === 'kr' || parsed.region === 'tw')
+    ) {
+      return {
+        name: parsed.name.trim(),
+        realmName: parsed.realmName || parsed.realmSlug,
+        realmSlug: parsed.realmSlug.trim(),
+        region: parsed.region,
+        matchedPhrase: parsed.matchedPhrase || `${parsed.name.trim()} on ${parsed.realmName || parsed.realmSlug}`,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveActiveCharacterRef(ref: CharacterReference | null): void {
+  try {
+    if (ref) {
+      localStorage.setItem(ACTIVE_CHARACTER_STORAGE_KEY, JSON.stringify(ref));
+    } else {
+      localStorage.removeItem(ACTIVE_CHARACTER_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 export function App() {
   const [promptInput, setPromptInput] = useState('');
   const [forgeResult, setForgeResult] = useState<ForgeResult>(() => {
@@ -109,7 +149,8 @@ export function App() {
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const armoryAbortRef = useRef<AbortController | null>(null);
-  const viewerCaptureRef = useRef<(() => string | null) | null>(null);
+  const viewerCaptureRef = useRef<(() => Promise<string | null>) | null>(null);
+  const restoredCharOnMountRef = useRef(false);
   const promptInputRef = useRef(promptInput);
   const parsedRef = useRef(forgeResult.parsed);
 
@@ -264,6 +305,7 @@ export function App() {
       if (controller.signal.aborted) return;
 
       if (outcome.ok) {
+        saveActiveCharacterRef(ref);
         setCharacterAnchor({
           status: 'resolved',
           reference: ref,
@@ -284,6 +326,18 @@ export function App() {
     },
     [synthesizeAndMaybeEnhance]
   );
+
+  // Restore the last active character across browser refreshes
+  useEffect(() => {
+    if (restoredCharOnMountRef.current) return;
+    restoredCharOnMountRef.current = true;
+    const saved = loadActiveCharacterRef();
+    if (!saved) return;
+    const timer = window.setTimeout(() => {
+      void resolveCharacterAnchor(saved, '', undefined, true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [resolveCharacterAnchor]);
 
   const runForge = useCallback(
     async (
@@ -408,6 +462,7 @@ export function App() {
 
   const handleDetachCharacter = useCallback(() => {
     armoryAbortRef.current?.abort();
+    saveActiveCharacterRef(null);
     setCharacterAnchor({ status: 'idle' });
     synthesizeAndMaybeEnhance(promptInputRef.current, undefined, null);
   }, [synthesizeAndMaybeEnhance]);
@@ -652,7 +707,7 @@ export function App() {
             canVisualPolish={Boolean(geminiKey.trim() || serverGeminiConfigured)}
             isPolishing={isPolishing}
             onVisualPolish={async () => {
-              const snapshot = viewerCaptureRef.current?.();
+              const snapshot = await viewerCaptureRef.current?.();
               if (!snapshot) {
                 setStatusNotice(
                   'Wait for the 3D character to finish rendering before running Visual Polish.'
