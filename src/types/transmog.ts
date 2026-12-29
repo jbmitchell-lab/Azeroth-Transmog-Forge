@@ -334,6 +334,7 @@ export interface ResolvedCharacterProfile {
   offHandName?: string;
   equippedItems?: Partial<Record<EquipSlot, EquippedArmoryItem>>;
   hiddenArmorySlots?: EquipSlot[];
+  appearanceCustomizations?: { optionId: number; choiceId: number }[];
   provider: 'raider-io' | 'blizzard-api';
   blizzardNote?: string;
 }

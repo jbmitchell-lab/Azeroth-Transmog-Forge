@@ -403,6 +403,19 @@ try {
   console.warn('[Forge Server] Failed to load modifiedAppearanceIndex.json:', err.message);
 }
 
+// Load "itemId:modifierId" -> [inventoryType, displayId] (41k+ non-zero difficulty/color variants)
+// so Blizzard's /appearance endpoint (which returns id + item_appearance_modifier_id) resolves exact tints!
+let itemModifierDisplayIndex = {};
+const itemModIndexPath = path.join(ROOT, 'server', 'data', 'itemModifierDisplayIndex.json');
+try {
+  if (fs.existsSync(itemModIndexPath)) {
+    itemModifierDisplayIndex = JSON.parse(fs.readFileSync(itemModIndexPath, 'utf-8'));
+    console.log(`[Forge Server] Indexed ${Object.keys(itemModifierDisplayIndex).length} (itemId:modifierId) color variants.`);
+  }
+} catch (err) {
+  console.warn('[Forge Server] Failed to load itemModifierDisplayIndex.json:', err.message);
+}
+
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
@@ -522,9 +535,10 @@ app.post('/api/armory/blizzard', async (req, res) => {
     )}/${encodeURIComponent(name)}`;
     const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
 
-    const [profRes, eqRes, mediaRes] = await Promise.all([
+    const [profRes, eqRes, appRes, mediaRes] = await Promise.all([
       fetch(`${base}?namespace=${ns}&locale=en_US`, { headers, signal: AbortSignal.timeout(12000) }),
       fetch(`${base}/equipment?namespace=${ns}&locale=en_US`, { headers, signal: AbortSignal.timeout(12000) }),
+      fetch(`${base}/appearance?namespace=${ns}&locale=en_US`, { headers, signal: AbortSignal.timeout(12000) }).catch(() => null),
       fetch(`${base}/character-media?namespace=${ns}&locale=en_US`, { headers, signal: AbortSignal.timeout(12000) }).catch(() => null),
     ]);
 
@@ -535,54 +549,133 @@ app.post('/api/armory/blizzard', async (req, res) => {
 
     const prof = await profRes.json();
     const eq = eqRes.ok ? await eqRes.json() : { equipped_items: [] };
+    const appearance = appRes && appRes.ok ? await appRes.json().catch(() => null) : null;
     const media = mediaRes && mediaRes.ok ? await mediaRes.json().catch(() => null) : null;
 
-    // Official WoW Hidden-slot transmog item IDs (Hidden Helm, Cloak, Shoulders, Belt, Gloves, Chest, Shirt, Tabard, Bracers, Boots, Pants)
+    // Official WoW Hidden-slot transmog item IDs
     const HIDDEN_TRANSMOG_IDS = new Set([
       134110, 134111, 134112, 143539, 158329, 168659, 168660, 168661, 168662, 168663, 168664, 168665, 142503, 142504,
     ]);
 
-    const equippedItems = {};
-    const hiddenArmorySlots = [];
+    // Index /equipment by slotKey for names, item levels, and transmog.item_modified_appearance_id
+    const eqBySlot = {};
     for (const item of eq.equipped_items || []) {
       const slotKey = BNET_SLOT_MAP[item?.slot?.type];
-      if (!slotKey) continue;
+      if (slotKey) eqBySlot[slotKey] = item;
+    }
 
-      const transmogId = Number(item?.transmog?.item?.id || 0);
-      const transmogName = String(item?.transmog?.item?.name || item?.transmog?.display_string || '');
-      const isHiddenTransmog =
-        (transmogId > 0 && HIDDEN_TRANSMOG_IDS.has(transmogId)) ||
-        /\bhidden\s+(helm|helmet|shoulder|shoulders|cloak|cape|chest|shirt|tabard|bracer|bracers|wrist|gloves|belt|waist|pants|legs|boots|feet)\b/i.test(transmogName);
+    const equippedItems = {};
+    const hiddenArmorySlots = [];
+    const appearanceItems = Array.isArray(appearance?.items) ? appearance.items : [];
 
-      if (isHiddenTransmog) {
-        hiddenArmorySlots.push(slotKey);
-        continue;
+    if (appearanceItems.length > 0) {
+      // Blizzard /appearance.items is the EXACT rendered appearance list used by Blizzard's own Armory!
+      // It handles Midnight Outfit/Slot transmogs, paired artifacts, hidden slots (omitted!), and exact modifier tints.
+      const appBySlot = {};
+      for (const appItem of appearanceItems) {
+        const slotKey = BNET_SLOT_MAP[appItem?.slot?.type];
+        if (slotKey) appBySlot[slotKey] = appItem;
       }
 
-      const effectiveId = Number(transmogId || item?.item?.id || 0);
-      if (!effectiveId) continue;
+      for (const slotKey of Object.values(BNET_SLOT_MAP)) {
+        const appItem = appBySlot[slotKey];
+        const eqItem = eqBySlot[slotKey];
+        if (!appItem) {
+          // Equipped in /equipment but omitted from /appearance -> hidden in-game!
+          if (eqItem) hiddenArmorySlots.push(slotKey);
+          continue;
+        }
 
-      // Prefer exact modified appearance ID (captures Heroic/Mythic/LFR/Normal color variant!).
-      // CRITICAL: When an item IS transmogged (transmogId > 0), NEVER fall back to the
-      // un-transmogged base item's modified_appearance_id, or weapons/off-hands will show
-      // their original appearance instead of the transmog!
-      const modAppId =
-        transmogId > 0
-          ? Number(item?.transmog?.item_modified_appearance_id || 0)
-          : Number(item?.modified_appearance_id || 0);
-      const disp =
-        (modAppId > 0 && modifiedAppearanceIndex[String(modAppId)]) ||
-        itemDisplayIndex[String(effectiveId)];
+        const effectiveId = Number(appItem?.id || 0);
+        if (!effectiveId || HIDDEN_TRANSMOG_IDS.has(effectiveId)) {
+          hiddenArmorySlots.push(slotKey);
+          continue;
+        }
 
-      equippedItems[slotKey] = {
-        itemId: effectiveId,
-        name: item?.transmog?.item?.name || item?.name || `Item #${effectiveId}`,
-        itemLevel: item?.level?.value,
-        displayId: disp ? disp[1] : undefined,
-        inventoryType: disp ? disp[0] : undefined,
-        isTransmog: Boolean(transmogId),
-      };
+        const modifierId = Number(appItem?.item_appearance_modifier_id || 0);
+        const eqTransmogId = Number(eqItem?.transmog?.item?.id || 0);
+        const eqTransmogModAppId =
+          eqTransmogId === effectiveId
+            ? Number(eqItem?.transmog?.item_modified_appearance_id || 0)
+            : 0;
+        const eqBaseModAppId =
+          !eqTransmogId && Number(eqItem?.item?.id || 0) === effectiveId
+            ? Number(eqItem?.modified_appearance_id || 0)
+            : 0;
+
+        // Exact tint resolution order:
+        // 1. (effectiveId:modifierId) from /appearance (exact Heroic/Mythic/LFR/PvP color!)
+        // 2. transmog.item_modified_appearance_id if matching effectiveId
+        // 3. base item modified_appearance_id if un-transmogged & matching effectiveId
+        // 4. default itemDisplayIndex[effectiveId]
+        const disp =
+          (modifierId > 0 && itemModifierDisplayIndex[`${effectiveId}:${modifierId}`]) ||
+          (eqTransmogModAppId > 0 && modifiedAppearanceIndex[String(eqTransmogModAppId)]) ||
+          (eqBaseModAppId > 0 && modifiedAppearanceIndex[String(eqBaseModAppId)]) ||
+          itemDisplayIndex[String(effectiveId)];
+
+        equippedItems[slotKey] = {
+          itemId: effectiveId,
+          name:
+            (eqTransmogId === effectiveId && eqItem?.transmog?.item?.name) ||
+            (Number(eqItem?.item?.id || 0) === effectiveId && eqItem?.name) ||
+            `Item #${effectiveId}`,
+          itemLevel: eqItem?.level?.value,
+          displayId: disp ? disp[1] : undefined,
+          inventoryType: disp ? disp[0] : undefined,
+          isTransmog: Boolean(
+            eqItem && Number(eqItem?.item?.id || 0) !== effectiveId
+          ),
+        };
+      }
+    } else {
+      // Fallback if /appearance was unavailable: use /equipment
+      for (const item of eq.equipped_items || []) {
+        const slotKey = BNET_SLOT_MAP[item?.slot?.type];
+        if (!slotKey) continue;
+
+        const transmogId = Number(item?.transmog?.item?.id || 0);
+        const transmogName = String(item?.transmog?.item?.name || item?.transmog?.display_string || '');
+        const isHiddenTransmog =
+          (transmogId > 0 && HIDDEN_TRANSMOG_IDS.has(transmogId)) ||
+          /\bhidden\s+(helm|helmet|shoulder|shoulders|cloak|cape|chest|shirt|tabard|bracer|bracers|wrist|gloves|belt|waist|pants|legs|boots|feet)\b/i.test(transmogName);
+
+        if (isHiddenTransmog) {
+          hiddenArmorySlots.push(slotKey);
+          continue;
+        }
+
+        const effectiveId = Number(transmogId || item?.item?.id || 0);
+        if (!effectiveId) continue;
+
+        const modAppId =
+          transmogId > 0
+            ? Number(item?.transmog?.item_modified_appearance_id || 0)
+            : Number(item?.modified_appearance_id || 0);
+        const disp =
+          (modAppId > 0 && modifiedAppearanceIndex[String(modAppId)]) ||
+          itemDisplayIndex[String(effectiveId)];
+
+        equippedItems[slotKey] = {
+          itemId: effectiveId,
+          name: item?.transmog?.item?.name || item?.name || `Item #${effectiveId}`,
+          itemLevel: item?.level?.value,
+          displayId: disp ? disp[1] : undefined,
+          inventoryType: disp ? disp[0] : undefined,
+          isTransmog: Boolean(transmogId),
+        };
+      }
     }
+
+    // Extract real character facial/skin/hair/posture customizations from Blizzard /appearance!
+    const appearanceCustomizations = Array.isArray(appearance?.customizations)
+      ? appearance.customizations
+          .map((c) => ({
+            optionId: Number(c?.option?.id || 0),
+            choiceId: Number(c?.choice?.id || 0),
+          }))
+          .filter((c) => c.optionId > 0 && c.choiceId > 0)
+      : undefined;
 
     const mediaAssets = Array.isArray(media?.assets) ? media.assets : [];
     const avatarAsset = mediaAssets.find((a) => a.key === 'avatar')?.value;
@@ -611,6 +704,7 @@ app.post('/api/armory/blizzard', async (req, res) => {
         profileUrl: `https://worldofwarcraft.blizzard.com/en-us/character/${region}/${realmSlug}/${encodeURIComponent(name)}`,
         equippedItems,
         hiddenArmorySlots,
+        appearanceCustomizations,
         provider: 'blizzard-api',
       },
     });

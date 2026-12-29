@@ -265,8 +265,25 @@ export function InGameModelViewer({
       }
 
       const rawDefaultOptions = await getDefaultCharCustomization(chrModelId);
+      const mergedOptions = (() => {
+        const realOpts = resolvedCharacter?.appearanceCustomizations;
+        if (!realOpts || realOpts.length === 0) return rawDefaultOptions;
+        if (resolvedCharacter.raceId !== race.id || resolvedCharacter.gender !== gender) {
+          return rawDefaultOptions;
+        }
+        const byId = new Map(rawDefaultOptions.map((o) => [o.optionId, o.choiceId]));
+        for (const opt of realOpts) {
+          if (byId.has(opt.optionId)) {
+            byId.set(opt.optionId, opt.choiceId);
+          }
+        }
+        return Array.from(byId.entries()).map(([optionId, choiceId]) => ({
+          optionId,
+          choiceId,
+        }));
+      })();
       const customOptions = applyPostureCustomization(
-        rawDefaultOptions,
+        mergedOptions,
         race.id,
         gender,
         posture
@@ -348,7 +365,7 @@ export function InGameModelViewer({
     };
     // Intentionally omit `animation` so switching animations never reloads meshes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chrModelId, itemsSignature, posture, effectiveViewMode, resetNonce]);
+  }, [chrModelId, itemsSignature, posture, effectiveViewMode, resetNonce, resolvedCharacter?.appearanceCustomizations]);
 
   const handleChangeAnimation = (nextAnim: WowAnimationName) => {
     setAnimation(nextAnim);
