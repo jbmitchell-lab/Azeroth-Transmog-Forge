@@ -187,8 +187,8 @@ def crop_closeup(img: Image.Image, slot: str) -> Image.Image:
         box = (int(w * 0.16), int(h * 0.14), int(w * 0.84), int(h * 0.72))
     elif slot == 'waist':
         box = (int(w * 0.20), int(h * 0.28), int(w * 0.80), int(h * 0.76))
-    elif slot == 'hands':
-        box = (int(w * 0.12), int(h * 0.28), int(w * 0.88), int(h * 0.76))
+    elif slot in ('hands', 'wrist'):
+        box = (int(w * 0.12), int(h * 0.24), int(w * 0.88), int(h * 0.74))
     elif slot == 'legs':
         box = (int(w * 0.20), int(h * 0.42), int(w * 0.80), int(h * 0.94))
     elif slot == 'feet':
