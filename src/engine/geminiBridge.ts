@@ -217,3 +217,82 @@ Return JSON ONLY matching:
   const parsedResp = JSON.parse(rawText) as AiForgeApiResponse;
   return applyAiCuratedResult(result, parsedResp.stage1, parsedResp.approaches ?? []);
 }
+
+export interface VisualPolishResponse {
+  critique: string;
+  flaggedSlots: {
+    slot: import('../types/transmog').EquipSlot;
+    issue: string;
+    targetStyleOrShade?: string;
+  }[];
+  replacements: Partial<
+    Record<
+      import('../types/transmog').EquipSlot,
+      { id: number; name: string; issue: string; rationale: string }
+    >
+  >;
+}
+
+/**
+ * Method C: Sends a live 3D WebGL screenshot of the assembled outfit to Gemini Vision
+ * (/api/ai/visual-critique) to flag 1-3 visually clashing unlocked slots and swap them
+ * using exact 3D CIELAB ΔE + RichVisualSpec coherence.
+ */
+export async function requestVisualPolish(params: {
+  imageBase64: string;
+  currentSlots: Partial<Record<import('../types/transmog').EquipSlot, number>>;
+  lockedItems: Partial<Record<import('../types/transmog').EquipSlot, number>>;
+  prompt: string;
+  result: ForgeResult;
+  apiKey: string;
+}): Promise<VisualPolishResponse> {
+  const caps = await getBackendCapabilities();
+  if (!caps.ok) {
+    throw new Error('Visual Polish requires the live Forge server.');
+  }
+
+  const trimmedKey = params.apiKey.trim();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (trimmedKey) {
+    headers['x-gemini-api-key'] = trimmedKey;
+  }
+
+  const specObj = params.result.parsed.wowClass.specs.find(
+    (s) => s.name === params.result.parsed.specName
+  );
+  const weaponMode =
+    params.result.parsed.resolvedCharacter?.equippedWeaponMode ??
+    specObj?.weaponMode ??
+    params.result.parsed.wowClass.defaultWeaponMode;
+
+  const res = await fetch('/api/ai/visual-critique', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      imageBase64: params.imageBase64,
+      currentSlots: params.currentSlots,
+      lockedItems: params.lockedItems,
+      prompt: params.prompt,
+      context: {
+        raceId: params.result.parsed.race.id,
+        raceName: params.result.parsed.race.name,
+        faction: params.result.parsed.race.faction,
+        gender: params.result.parsed.gender,
+        classId: params.result.parsed.wowClass.id,
+        className: params.result.parsed.wowClass.name,
+        specName: params.result.parsed.specName,
+        armorType: params.result.parsed.wowClass.armorType,
+        weaponMode,
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+    throw new Error(errBody.error || `Visual Polish returned HTTP ${res.status}`);
+  }
+
+  return (await res.json()) as VisualPolishResponse;
+}

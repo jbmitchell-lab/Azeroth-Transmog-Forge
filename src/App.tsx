@@ -9,7 +9,7 @@ import {
   type ViewerPreviewMode,
 } from './components/Viewer3D/InGameModelViewer';
 import { WowheadExportPanel } from './components/WowheadExportPanel';
-import { getCatalogSize, loadExpandedDb2Catalog } from './data/itemCatalog';
+import { getCatalogSize, getItemById, loadExpandedDb2Catalog } from './data/itemCatalog';
 import { THEME_PALETTES } from './data/wowMetadata';
 import { matchWowRealm, toRealmSlug } from './data/wowRealms';
 import { fetchCharacterFromRaiderIO } from './engine/armoryClient';
@@ -20,6 +20,7 @@ import {
 import {
   enhanceWithGemini,
   getSavedGeminiKey,
+  requestVisualPolish,
   saveGeminiKey,
 } from './engine/geminiBridge';
 import {
@@ -103,10 +104,12 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isEnhancingAi, setIsEnhancingAi] = useState(false);
   const [isForging, setIsForging] = useState(false);
+  const [isPolishing, setIsPolishing] = useState(false);
   const [lastForgedPrompt, setLastForgedPrompt] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const armoryAbortRef = useRef<AbortController | null>(null);
+  const viewerCaptureRef = useRef<(() => string | null) | null>(null);
   const promptInputRef = useRef(promptInput);
   const parsedRef = useRef(forgeResult.parsed);
 
@@ -582,6 +585,7 @@ export function App() {
               resolvedCharacter={forgeResult.parsed.resolvedCharacter}
               preferredViewMode={preferredViewMode}
               viewModeNonce={viewModeNonce}
+              captureRef={viewerCaptureRef}
             />
 
             <WowheadExportPanel
@@ -645,6 +649,116 @@ export function App() {
               }
             }}
             isRefining={isEnhancingAi || isForging}
+            canVisualPolish={Boolean(geminiKey.trim() || serverGeminiConfigured)}
+            isPolishing={isPolishing}
+            onVisualPolish={async () => {
+              const snapshot = viewerCaptureRef.current?.();
+              if (!snapshot) {
+                setStatusNotice(
+                  'Wait for the 3D character to finish rendering before running Visual Polish.'
+                );
+                return;
+              }
+              const currentSlots: Partial<Record<EquipSlot, number>> = {};
+              for (const [slotKey, assignment] of Object.entries(displayApproach.slots)) {
+                const s = slotKey as EquipSlot;
+                if (
+                  assignment?.item?.id &&
+                  !hiddenSlots.includes(s) &&
+                  !(s === 'head' && hideHead) &&
+                  !(s === 'back' && hideBack)
+                ) {
+                  currentSlots[s] = assignment.item.id;
+                }
+              }
+
+              setIsPolishing(true);
+              setStatusNotice(null);
+              try {
+                const polish = await requestVisualPolish({
+                  imageBase64: snapshot,
+                  currentSlots,
+                  lockedItems: lockedSlots,
+                  prompt: forgeResult.parsed.rawPrompt,
+                  result: forgeResult,
+                  apiKey: geminiKey,
+                });
+
+                const swaps = Object.entries(polish.replacements || {});
+                if (swaps.length > 0) {
+                  setForgeResult((prev) => {
+                    const nextApproaches = prev.approaches.map((app) => {
+                      if (app.id !== activeCategory.id) return app;
+
+                      const applyPolish = (target: typeof app) => {
+                        const updatedSlots = { ...target.slots };
+                        for (const [slotKey, rep] of swaps) {
+                          const s = slotKey as EquipSlot;
+                          if (!rep?.id) continue;
+                          const newItem = getItemById(rep.id);
+                          if (!newItem) continue;
+                          const prevSlot = updatedSlots[s];
+                          const prevItem = prevSlot?.item;
+                          const nextAlts =
+                            prevSlot && prevItem
+                              ? [
+                                  prevItem,
+                                  ...prevSlot.alternatives.filter((a) => a.id !== newItem.id),
+                                ].slice(0, 6)
+                              : [];
+                          updatedSlots[s] = {
+                            slot: s,
+                            item: newItem,
+                            isAnchorPiece: false,
+                            rationale: rep.rationale,
+                            alternatives: nextAlts,
+                          };
+                        }
+
+                        return computeApproachMetricsAndUrls(
+                          {
+                            ...target,
+                            slots: updatedSlots,
+                            artDirectionBrief: target.artDirectionBrief
+                              ? {
+                                  ...target.artDirectionBrief,
+                                  colorAudit: `Visual Polish (${swaps.length} swap${swaps.length === 1 ? '' : 's'}): ${polish.critique}`,
+                                }
+                              : undefined,
+                          },
+                          prev.parsed,
+                          hideHead,
+                          hideBack,
+                          hiddenSlots
+                        );
+                      };
+
+                      if (app.variants && app.variants.length > 0) {
+                        const nextVariants = app.variants.map((v, idx) =>
+                          idx === activeVariantIndex ? applyPolish(v) : v
+                        );
+                        return { ...nextVariants[0], variants: nextVariants };
+                      }
+                      return applyPolish(app);
+                    });
+                    return { ...prev, approaches: nextApproaches };
+                  });
+                  setStatusNotice(
+                    `Visual Polish swapped ${swaps.length} slot${swaps.length === 1 ? '' : 's'} (${swaps.map(([s]) => s).join(', ')}): ${polish.critique}`
+                  );
+                } else {
+                  setStatusNotice(`Visual Polish check passed: ${polish.critique}`);
+                }
+              } catch (err) {
+                setStatusNotice(
+                  `Visual Polish skipped (${
+                    err instanceof Error ? err.message : 'network error'
+                  }).`
+                );
+              } finally {
+                setIsPolishing(false);
+              }
+            }}
           />
         </div>
       </main>

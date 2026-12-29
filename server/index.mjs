@@ -930,17 +930,49 @@ app.get('/api/wowhead/tooltip/:itemId', async (req, res) => {
 //    Stage 2: Anchor-first curation from focused shortlist (supports locked slots & refinement)
 //    Post-Pass: Deterministic Coherence Auditor & Outlier Swapper
 // =========================================================================
-async function callGeminiJson(apiKey, systemInstruction, userPayload, temperature = 0.45) {
-  const primary = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
-  const modelChain = Array.from(
-    new Set([
-      primary,
-      'gemini-3.1-flash-lite-preview',
-      'gemini-3-flash-preview',
-      'gemini-3.5-flash',
-    ])
-  );
+async function callGeminiJson(
+  apiKey,
+  systemInstruction,
+  userPayload,
+  temperature = 0.45,
+  options = {}
+) {
+  const { modelTier = 'fast', inlineImages = [] } = options || {};
+  const envPrimary = (process.env.GEMINI_MODEL || '').trim();
+  const baseChain =
+    modelTier === 'curator'
+      ? [
+          'gemini-3.5-flash',
+          'gemini-3-flash-preview',
+          'gemini-3.5-flash-lite',
+          'gemini-3.1-flash-lite-preview',
+        ]
+      : modelTier === 'vision'
+        ? [
+            'gemini-3-flash-preview',
+            'gemini-3.5-flash',
+            'gemini-3.5-flash-lite',
+            'gemini-3.1-flash-lite-preview',
+          ]
+        : [
+            envPrimary || 'gemini-3.5-flash-lite',
+            'gemini-3.1-flash-lite-preview',
+            'gemini-3-flash-preview',
+            'gemini-3.5-flash',
+          ];
+  const modelChain = Array.from(new Set(baseChain.filter(Boolean)));
   const payloadText = typeof userPayload === 'string' ? userPayload : JSON.stringify(userPayload);
+  const userParts = [{ text: payloadText }];
+  for (const img of Array.isArray(inlineImages) ? inlineImages : []) {
+    if (img?.data && img?.mimeType) {
+      userParts.push({
+        inline_data: {
+          mime_type: img.mimeType,
+          data: img.data,
+        },
+      });
+    }
+  }
 
   let lastMessage = 'Gemini temporarily unavailable';
 
@@ -961,7 +993,7 @@ async function callGeminiJson(apiKey, systemInstruction, userPayload, temperatur
         },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: 'user', parts: [{ text: payloadText }] }],
+          contents: [{ role: 'user', parts: userParts }],
           generationConfig: {
             responseMimeType: 'application/json',
             temperature,
@@ -1093,7 +1125,29 @@ function isCompatibleForServerRag(item, ctx) {
   return true;
 }
 
-function scoreItemForBrief(item, stage1, queryVec, queryTokens, anchorMetal, anchorTemp) {
+function labDeltaE(lab1, lab2) {
+  if (!Array.isArray(lab1) || !Array.isArray(lab2) || lab1.length < 3 || lab2.length < 3) {
+    return null;
+  }
+  return Math.hypot(lab1[0] - lab2[0], lab1[1] - lab2[1], lab1[2] - lab2[2]);
+}
+
+function averageLabs(labs) {
+  const valid = (labs || []).filter((l) => Array.isArray(l) && l.length >= 3);
+  if (valid.length === 0) return null;
+  let sumL = 0;
+  let sumA = 0;
+  let sumB = 0;
+  for (const [l, a, b] of valid) {
+    sumL += l;
+    sumA += a;
+    sumB += b;
+  }
+  const n = valid.length;
+  return [sumL / n, sumA / n, sumB / n];
+}
+
+function scoreItemForBrief(item, stage1, queryVec, queryTokens, anchorMetal, anchorTemp, anchorLab = null) {
   const rv = item.richVisual || {};
   const v = item.visual || {};
   const brief = stage1.artDirectionBrief || {};
@@ -1108,6 +1162,16 @@ function scoreItemForBrief(item, stage1, queryVec, queryTokens, anchorMetal, anc
   }
   if (queryTokens && queryTokens.length > 0) {
     score += Math.min(48, computeRichTfIdfScore(item.id, queryTokens) * 2.4);
+  }
+
+  // 1b. Exact 3D CIELAB perceptual shade alignment with locked anchor items (when present)
+  if (anchorLab && Array.isArray(v.lab3d)) {
+    const dE = labDeltaE(anchorLab, v.lab3d);
+    if (dE !== null) {
+      if (dE <= 20) score += 18;
+      else if (dE <= 32) score += 9;
+      else if (dE > 50) score -= 14;
+    }
   }
 
   // 2. Tone & silly/novelty guard
@@ -1276,6 +1340,7 @@ function shortlistCatalogForBrief(eligibleItems, stage1, context, queryVec, sema
   const lockedBySlot = lockedItems && typeof lockedItems === 'object' ? lockedItems : {};
   let anchorMetal = null;
   let anchorTemp = null;
+  const lockedLabs = [];
   for (const id of Object.values(lockedBySlot)) {
     const it = catalogItemById.get(Number(id)) || extraCuratedById.get(Number(id));
     if (it?.richVisual) {
@@ -1286,7 +1351,11 @@ function shortlistCatalogForBrief(eligibleItems, stage1, context, queryVec, sema
         anchorTemp = it.richVisual.colorTemperature;
       }
     }
+    if (Array.isArray(it?.visual?.lab3d)) {
+      lockedLabs.push(it.visual.lab3d);
+    }
   }
+  const anchorLab = averageLabs(lockedLabs);
 
   const bySlot = new Map();
   const seenIds = new Set();
@@ -1297,7 +1366,7 @@ function shortlistCatalogForBrief(eligibleItems, stage1, context, queryVec, sema
     const list = bySlot.get(item.slot) || [];
     list.push({
       item,
-      score: scoreItemForBrief(item, stage1, queryVec, queryTokens, anchorMetal, anchorTemp),
+      score: scoreItemForBrief(item, stage1, queryVec, queryTokens, anchorMetal, anchorTemp, anchorLab),
     });
     bySlot.set(item.slot, list);
   };
@@ -1386,6 +1455,7 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     if (rx.test(colorHints)) allowedChromaticFamilies.add(fam);
   }
 
+  const anchorLabs = [];
   for (const slot of anchorOrder) {
     const id = Number(lockedBySlot[slot] || cleanPicks[slot]?.id || 0);
     if (!id) continue;
@@ -1393,6 +1463,12 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     if (!it) continue;
     const rv = it.richVisual || {};
     const v = it.visual || {};
+    if (
+      Array.isArray(v.lab3d) &&
+      (lockedBySlot[slot] || (anchorLabs.length < 3 && ['chest', 'legs', 'shoulder'].includes(slot)))
+    ) {
+      anchorLabs.push(v.lab3d);
+    }
     const fam = String(v.colorFamily || '').toLowerCase();
     if (fam && !NEUTRAL_FAMILIES.has(fam) && allowedChromaticFamilies.size < 2) {
       allowedChromaticFamilies.add(fam);
@@ -1415,6 +1491,7 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
       if (wt !== 'neutral') anchorVisualWeight = wt;
     }
   }
+  const anchorLab = averageLabs(anchorLabs);
 
   const wantsSubdued =
     Boolean(stage1.preferMinimalGlow) ||
@@ -1458,6 +1535,19 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     ) {
       return `${fam} color clashes with ${Array.from(allowedChromaticFamilies).join('/')} palette`;
     }
+    // Exact 3D CIELAB perceptual shade outlier guard on chromatic non-neutral armor pieces
+    if (
+      anchorLab &&
+      Array.isArray(v.lab3d) &&
+      ARMOR_WEIGHT_CHECK_SLOTS.has(slot) &&
+      fam &&
+      !NEUTRAL_FAMILIES.has(fam)
+    ) {
+      const dE = labDeltaE(anchorLab, v.lab3d);
+      if (dE !== null && dE > 52) {
+        return `3D shade mismatch (ΔE=${Math.round(dE)}) vs anchor palette`;
+      }
+    }
     // Visual material weight lock (blocks heavy-plate boots on cloth outfit or cloth slippers on heavy plate,
     // while intentionally allowing cloth hoods/cloaks/tabards over any armor weight)
     if (ARMOR_WEIGHT_CHECK_SLOTS.has(slot) && anchorVisualWeight !== 'neutral') {
@@ -1472,7 +1562,7 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     return null;
   };
 
-  // Score how cohesively a candidate fits the Anchor Visual Fingerprint
+  // Score how cohesively a candidate fits the Anchor Visual Fingerprint + exact 3D CIELAB shade
   const cohesionFitScore = (item, slot) => {
     const rv = item?.richVisual || {};
     const v = item?.visual || {};
@@ -1480,6 +1570,14 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     const fam = String(v.colorFamily || '').toLowerCase();
     if (fam && allowedChromaticFamilies.has(fam)) s += 26;
     else if (fam && NEUTRAL_FAMILIES.has(fam)) s += 14;
+    if (anchorLab && Array.isArray(v.lab3d)) {
+      const dE = labDeltaE(anchorLab, v.lab3d);
+      if (dE !== null) {
+        if (dE <= 18) s += 24;
+        else if (dE <= 30) s += 12;
+        else if (dE > 48) s -= 18;
+      }
+    }
     const mf = normalizeMetalFamily(rv.metalFinish || v.metalTrim);
     const w = METAL_WARMTH_MAP[mf] || 'neutral';
     if (anchorMetalWarmth !== 'neutral' && w === anchorMetalWarmth) s += 16;
@@ -1759,7 +1857,9 @@ Return JSON ONLY matching:
       .filter(Boolean)
       .join('\n');
 
-    const stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.45);
+    const stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.45, {
+      modelTier: 'curator',
+    });
 
     const hiddenSet = new Set(Array.isArray(stage1.hiddenSlots) ? stage1.hiddenSlots : []);
 
@@ -1834,6 +1934,258 @@ Return JSON ONLY matching:
     console.error('[Forge Server] /api/ai/forge error:', err);
     res.status(502).json({
       error: err instanceof Error ? err.message : 'Gemini orchestration failed',
+    });
+  }
+});
+
+// =========================================================================
+// 4b. Method C: Live 3D Assembled-Outfit Visual Self-Check ("Visual Polish")
+//     Inspects the actual rendered 3D WebGL screenshot of the full character,
+//     flags 1-3 visually clashing unlocked slots, and replaces only those
+//     slots using exact 3D CIELAB ΔE + RichVisualSpec coherence.
+// =========================================================================
+app.post('/api/ai/visual-critique', async (req, res) => {
+  const headerKey = typeof req.headers['x-gemini-api-key'] === 'string'
+    ? req.headers['x-gemini-api-key'].trim()
+    : '';
+  const apiKey = headerKey || (process.env.GEMINI_API_KEY || '').trim();
+
+  if (!apiKey) {
+    res.status(400).json({
+      error: 'No Gemini API key provided. Configure GEMINI_API_KEY on the server or add your key in AI Settings.',
+    });
+    return;
+  }
+
+  const { imageBase64, currentSlots, lockedItems, prompt, context } = req.body || {};
+  if (!imageBase64 || typeof imageBase64 !== 'string' || !currentSlots || !context) {
+    res.status(400).json({ error: 'Missing imageBase64, currentSlots, or character context' });
+    return;
+  }
+
+  const match = imageBase64.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+  const mimeType = match ? match[1] : 'image/jpeg';
+  const rawBase64 = match ? match[2] : imageBase64;
+  if (!rawBase64 || rawBase64.length < 100) {
+    res.status(400).json({ error: 'Invalid or empty 3D canvas snapshot' });
+    return;
+  }
+
+  const lockedBySlot = lockedItems && typeof lockedItems === 'object' ? lockedItems : {};
+  const equippedSummary = {};
+  for (const [slot, itemId] of Object.entries(currentSlots)) {
+    const id = Number(itemId || 0);
+    if (!id) continue;
+    const it = catalogItemById.get(id);
+    equippedSummary[slot] = {
+      id,
+      name: it?.name || `Item #${id}`,
+      locked: Boolean(lockedBySlot[slot]),
+      colors: it?.richVisual?.dominantColors || [],
+      metalFinish: it?.richVisual?.metalFinish || it?.visual?.metalTrim || 'none',
+      readsAsWeight: it?.richVisual?.readsAsWeight || it?.armorType || '',
+      hex3d: it?.visual?.hex3d || it?.visual?.primaryHex || '',
+    };
+  }
+
+  const critiqueSystem = `You are a Master World of Warcraft Transmog Art Director inspecting a LIVE 3D RENDERED SCREENSHOT of an assembled outfit on the player's actual character.
+Look closely at the FULL ASSEMBLED OUTFIT in the image:
+- Check for color/shade mismatches between adjacent armor pieces (e.g., helmet or boots noticeably warmer/cooler/brighter/darker than chest & legs).
+- Check for metal finish clashes (gold trim vs steel/iron trim), glow outliers (one glowing piece on a grounded set), or silhouette/proportion clashes (oversized boots or shoulders when the prompt asked for simple/grounded).
+- NEVER flag any slot where "locked": true.
+- If the outfit already looks cohesive and matches the player's prompt, return flaggedSlots: [] and explain why it works in "critique".
+- Otherwise, flag ONLY the 1 to 3 worst offending UNLOCKED slots so we can replace them with better-matching pieces.
+
+Return JSON ONLY:
+{
+  "critique": "2 concise sentences describing what you visually see on the 3D character and what stands out (or why it already looks cohesive).",
+  "flaggedSlots": [
+    {
+      "slot": "one of: head, shoulder, back, chest, wrist, hands, waist, legs, feet, mainHand, offHand",
+      "issue": "short concrete visual flaw seen in the 3D screenshot",
+      "targetStyleOrShade": "concise description of the exact color, shade, metal finish, and weight/bulk the replacement should have to match the rest of the outfit"
+    }
+  ]
+}`;
+
+  try {
+    const visionResult = await callGeminiJson(
+      apiKey,
+      critiqueSystem,
+      {
+        playerPrompt: prompt || '',
+        character: {
+          raceName: context.raceName,
+          className: context.className,
+          armorType: context.armorType,
+          weaponMode: context.weaponMode,
+        },
+        equippedSlots: equippedSummary,
+      },
+      0.3,
+      {
+        modelTier: 'vision',
+        inlineImages: [{ mimeType, data: rawBase64 }],
+      }
+    );
+
+    const critique = typeof visionResult?.critique === 'string'
+      ? visionResult.critique.slice(0, 420)
+      : 'Visual inspection complete.';
+
+    const rawFlagged = Array.isArray(visionResult?.flaggedSlots)
+      ? visionResult.flaggedSlots.slice(0, 3)
+      : [];
+
+    const flaggedSlots = rawFlagged.filter(
+      (f) => f && typeof f.slot === 'string' && equippedSummary[f.slot] && !lockedBySlot[f.slot]
+    );
+
+    const flaggedSet = new Set(flaggedSlots.map((f) => f.slot));
+
+    // Build Anchor Visual Fingerprint + exact 3D CIELAB centroid from all NON-FLAGGED equipped slots
+    const anchorLabs = [];
+    let anchorMetalWarmth = 'neutral';
+    let anchorColorTemp = '';
+    let anchorSat = '';
+    let anchorVisualWeight = 'neutral';
+    const anchorFamilies = new Set();
+
+    const anchorPriority = [
+      ...Object.keys(lockedBySlot),
+      'chest',
+      'legs',
+      'shoulder',
+      'head',
+      'hands',
+      'feet',
+      'waist',
+      'mainHand',
+    ];
+    for (const slot of anchorPriority) {
+      if (flaggedSet.has(slot)) continue;
+      const id = Number(currentSlots[slot] || 0);
+      if (!id) continue;
+      const it = catalogItemById.get(id);
+      if (!it) continue;
+      const rv = it.richVisual || {};
+      const v = it.visual || {};
+      if (Array.isArray(v.lab3d)) anchorLabs.push(v.lab3d);
+      const fam = String(v.colorFamily || '').toLowerCase();
+      if (fam && !NEUTRAL_FAMILIES.has(fam) && anchorFamilies.size < 2) anchorFamilies.add(fam);
+      if (anchorMetalWarmth === 'neutral') {
+        const w = METAL_WARMTH_MAP[normalizeMetalFamily(rv.metalFinish || v.metalTrim)];
+        if (w && w !== 'neutral') anchorMetalWarmth = w;
+      }
+      if (!anchorColorTemp && rv.colorTemperature && rv.colorTemperature !== 'neutral' && rv.colorTemperature !== 'mixed') {
+        anchorColorTemp = rv.colorTemperature;
+      }
+      if (!anchorSat && rv.saturation) anchorSat = rv.saturation;
+      if (anchorVisualWeight === 'neutral' && ARMOR_WEIGHT_CHECK_SLOTS.has(slot)) {
+        const wt = classifyVisualWeightTier(rv.readsAsWeight);
+        if (wt !== 'neutral') anchorVisualWeight = wt;
+      }
+    }
+    const anchorLab = averageLabs(anchorLabs);
+
+    const armorKey = ['Cloth', 'Leather', 'Mail', 'Plate'].includes(context.armorType)
+      ? context.armorType
+      : 'Mail';
+    const eligibleItems = (eligibleItemsByArmorType[armorKey] || []).filter((it) =>
+      isCompatibleForServerRag(it, context)
+    );
+
+    const replacements = {};
+    for (const flag of flaggedSlots) {
+      const slot = flag.slot;
+      const currentId = Number(currentSlots[slot] || 0);
+      const currentItem = catalogItemById.get(currentId);
+      const targetTokens = Array.from(
+        new Set(tokenizeRichText(`${flag.targetStyleOrShade || ''} ${prompt || ''}`))
+      );
+
+      // Keep weapon handedness consistent when replacing mainHand/offHand
+      const currentIs2H = slot === 'mainHand' && isTwoHandedServerItem(currentItem);
+      const candidates = eligibleItems.filter((it) => {
+        if (it.slot !== slot || it.id === currentId) return false;
+        if (slot === 'mainHand') {
+          if (currentIs2H && !isTwoHandedServerItem(it)) return false;
+          if (!currentIs2H && currentSlots.offHand && isTwoHandedServerItem(it)) return false;
+        }
+        return true;
+      });
+
+      let best = null;
+      let bestScore = -Infinity;
+      for (const cand of candidates) {
+        const rv = cand.richVisual || {};
+        const v = cand.visual || {};
+        let s = 0;
+
+        if (targetTokens.length > 0) {
+          s += Math.min(45, computeRichTfIdfScore(cand.id, targetTokens) * 2.5);
+        }
+        if (anchorLab && Array.isArray(v.lab3d)) {
+          const dE = labDeltaE(anchorLab, v.lab3d);
+          if (dE !== null) {
+            if (dE <= 16) s += 34;
+            else if (dE <= 26) s += 20;
+            else if (dE <= 38) s += 6;
+            else if (dE > 48) s -= 24;
+          }
+        }
+        const fam = String(v.colorFamily || '').toLowerCase();
+        if (fam && anchorFamilies.has(fam)) s += 20;
+        else if (fam && NEUTRAL_FAMILIES.has(fam)) s += 10;
+        else if (fam && anchorFamilies.size > 0) s -= 22;
+
+        const w = METAL_WARMTH_MAP[normalizeMetalFamily(rv.metalFinish || v.metalTrim)] || 'neutral';
+        if (anchorMetalWarmth !== 'neutral' && w !== 'neutral') {
+          s += w === anchorMetalWarmth ? 16 : -24;
+        }
+        if (anchorColorTemp && rv.colorTemperature && rv.colorTemperature !== 'neutral') {
+          s += rv.colorTemperature === anchorColorTemp ? 12 : -14;
+        }
+        if (anchorSat && rv.saturation === anchorSat) s += 10;
+        if (anchorSat === 'muted' && (rv.glow?.level || 'none') === 'heavy') s -= 26;
+        if (ARMOR_WEIGHT_CHECK_SLOTS.has(slot) && anchorVisualWeight !== 'neutral') {
+          const wt = classifyVisualWeightTier(rv.readsAsWeight);
+          if (wt === anchorVisualWeight) s += 12;
+          else if (
+            (anchorVisualWeight === 'heavy' && wt === 'soft') ||
+            (anchorVisualWeight === 'soft' && wt === 'heavy')
+          ) {
+            s -= 28;
+          }
+        }
+        if (String(rv.tone || '').toLowerCase().includes('whimsical')) s -= 30;
+        s += ((cand.fidelityScore || 90) - 85) * 0.15;
+
+        if (s > bestScore) {
+          bestScore = s;
+          best = cand;
+        }
+      }
+
+      if (best) {
+        replacements[slot] = {
+          id: best.id,
+          name: best.name,
+          issue: flag.issue || 'visual outlier',
+          rationale: `Visual Polish swap (${flag.issue || 'cohesion fix'}): ${best.richVisual?.visualSummary || best.name}`.slice(0, 240),
+        };
+      }
+    }
+
+    res.json({
+      critique,
+      flaggedSlots,
+      replacements,
+    });
+  } catch (err) {
+    console.error('[Forge Server] /api/ai/visual-critique error:', err);
+    res.status(502).json({
+      error: err instanceof Error ? err.message : 'Visual critique failed',
     });
   }
 });

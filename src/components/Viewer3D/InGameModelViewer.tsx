@@ -48,6 +48,7 @@ interface InGameModelViewerProps {
   resolvedCharacter?: ResolvedCharacterProfile;
   preferredViewMode?: ViewerPreviewMode;
   viewModeNonce?: number;
+  captureRef?: React.MutableRefObject<(() => string | null) | null>;
 }
 
 const ANIMATION_OPTIONS = [
@@ -119,9 +120,26 @@ export function InGameModelViewer({
   resolvedCharacter,
   preferredViewMode,
   viewModeNonce,
+  captureRef,
 }: InGameModelViewerProps) {
   const stageMountRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<ZamModelViewerInstance | null>(null);
+
+  useEffect(() => {
+    if (!captureRef) return;
+    captureRef.current = () => {
+      const canvas = stageMountRef.current?.querySelector('canvas');
+      if (!canvas) return null;
+      try {
+        return canvas.toDataURL('image/jpeg', 0.88);
+      } catch {
+        return null;
+      }
+    };
+    return () => {
+      captureRef.current = null;
+    };
+  }, [captureRef]);
 
   const [animation, setAnimation] = useState<WowAnimationName>('Stand');
   const [localViewOverride, setLocalViewOverride] = useState<{

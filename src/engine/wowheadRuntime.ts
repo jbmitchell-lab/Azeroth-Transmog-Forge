@@ -162,6 +162,28 @@ export function refreshWowheadTooltips(): void {
 }
 
 let whGuardInstalled = false;
+let webglPreservePatched = false;
+
+function ensureWebGLPreserveDrawingBuffer(): void {
+  if (webglPreservePatched || typeof HTMLCanvasElement === 'undefined') return;
+  const origGetContext = HTMLCanvasElement.prototype.getContext as unknown as (
+    this: HTMLCanvasElement,
+    type: string,
+    attrs?: Record<string, unknown>
+  ) => RenderingContext | null;
+  if (typeof origGetContext !== 'function') return;
+  webglPreservePatched = true;
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+    configurable: true,
+    writable: true,
+    value(this: HTMLCanvasElement, type: string, attrs?: Record<string, unknown>) {
+      if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') {
+        return origGetContext.call(this, type, { ...(attrs || {}), preserveDrawingBuffer: true });
+      }
+      return origGetContext.call(this, type, attrs);
+    },
+  });
+}
 
 /**
  * Ensures window.jQuery, window.$, and window.WH (debug, defaultAnimation, WebP) stay intact
@@ -169,6 +191,7 @@ let whGuardInstalled = false;
  */
 export function ensureWHCompatibilityGuard(): void {
   if (typeof window === 'undefined') return;
+  ensureWebGLPreserveDrawingBuffer();
   window.jQuery = jQuery;
   window.$ = jQuery;
 

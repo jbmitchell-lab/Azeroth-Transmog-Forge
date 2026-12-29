@@ -258,6 +258,8 @@ export interface TransmogItem {
     metalWarmth?: 'warm' | 'cool' | 'neutral';
     accentColor?: string;
     subdued?: boolean;
+    lab3d?: [number, number, number];
+    hex3d?: string;
     visualNote?: string;
     visionVerified?: boolean;
     metalness: number;

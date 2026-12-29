@@ -47,6 +47,9 @@ interface OutfitInspectorProps {
   onClearLockedSlots: () => void;
   onRefineOutfit: (instruction: string) => void;
   isRefining: boolean;
+  onVisualPolish: () => void;
+  isPolishing: boolean;
+  canVisualPolish: boolean;
 }
 
 function AvailabilityBadge({ category }: { category: AvailabilityCategory }) {
@@ -163,6 +166,9 @@ export function OutfitInspector({
   onClearLockedSlots,
   onRefineOutfit,
   isRefining,
+  onVisualPolish,
+  isPolishing,
+  canVisualPolish,
 }: OutfitInspectorProps) {
   const [pickerSlot, setPickerSlot] = useState<{
     slot: EquipSlot;
@@ -311,10 +317,20 @@ export function OutfitInspector({
             <button
               type="submit"
               className="btn-secondary refine-bar__submit"
-              disabled={isRefining || (!refineText.trim() && lockedCount === 0)}
+              disabled={isRefining || isPolishing || (!refineText.trim() && lockedCount === 0)}
             >
               {isRefining ? <Loader2 size={13} className="spin-icon" /> : <Wand2 size={13} />}
               <span>{isRefining ? 'Refining…' : 'Refine'}</span>
+            </button>
+            <button
+              type="button"
+              className="btn-secondary refine-bar__polish"
+              disabled={!canVisualPolish || isRefining || isPolishing}
+              onClick={onVisualPolish}
+              title="Inspect the live 3D render with Gemini Vision and auto-swap any clashing unlocked pieces"
+            >
+              {isPolishing ? <Loader2 size={13} className="spin-icon" /> : <Sparkles size={13} />}
+              <span>{isPolishing ? 'Inspecting 3D…' : 'Visual Polish'}</span>
             </button>
           </div>
         </form>
