@@ -114,8 +114,9 @@ export function App() {
   const [hiddenSlots, setHiddenSlots] = useState<EquipSlot[]>([]);
   const [lockedSlots, setLockedSlots] = useState<Partial<Record<EquipSlot, number>>>({});
   const [posture, setPosture] = useState<CharacterPosture>('upright');
-  const [preferredViewMode, setPreferredViewMode] = useState<ViewerPreviewMode>('forged');
+  const [preferredViewMode, setPreferredViewMode] = useState<ViewerPreviewMode>('base');
   const [viewModeNonce, setViewModeNonce] = useState(0);
+  const [hasForgedOutfit, setHasForgedOutfit] = useState(false);
 
   const handleToggleHiddenSlot = useCallback((slot: EquipSlot) => {
     setHiddenSlots((prev) =>
@@ -253,7 +254,13 @@ export function App() {
 
       const baseResult = forgeTransmogOptions(parsed);
       setForgeResult(baseResult);
-      setLastForgedPrompt(text.trim() || `${parsed.race.name} ${parsed.wowClass.name}`);
+      const hasDescription = text.trim().length > 0;
+      if (!hasDescription) {
+        return;
+      }
+
+      setHasForgedOutfit(true);
+      setLastForgedPrompt(text.trim());
       setSelectedSlot('shoulder');
 
       const nextActive = baseResult.approaches.find((a) => a.id === activeApproachId);
@@ -440,6 +447,10 @@ export function App() {
         matchedPhrase: `${cleanName} on ${realmName}`,
       };
 
+      setLockedSlots({});
+      if (!promptInputRef.current.trim()) {
+        setHasForgedOutfit(false);
+      }
       resolveCharacterAnchor(ref, promptInputRef.current, undefined, true);
     },
     [resolveCharacterAnchor]
@@ -609,6 +620,7 @@ export function App() {
           approaches={forgeResult.approaches}
           activeApproachId={activeCategory.id}
           activeVariantIndex={activeVariantIndex}
+          isEmpty={!hasForgedOutfit}
           onSelectApproach={(id) => {
             setActiveApproachId(id);
             setSelectedSlot('shoulder');
@@ -635,7 +647,7 @@ export function App() {
               onToggleHideBack={() => handleToggleHiddenSlot('back')}
               hiddenSlots={hiddenSlots}
               onToggleHiddenSlot={handleToggleHiddenSlot}
-              conceptTitle={displayApproach.conceptName}
+              conceptTitle={hasForgedOutfit ? displayApproach.conceptName : 'Character Preview'}
               wowheadUrl={displayApproach.wowheadUrl}
               resolvedCharacter={forgeResult.parsed.resolvedCharacter}
               preferredViewMode={preferredViewMode}
@@ -643,11 +655,13 @@ export function App() {
               captureRef={viewerCaptureRef}
             />
 
-            <WowheadExportPanel
-              approach={displayApproach}
-              hideHead={hideHead}
-              hideBack={hideBack}
-            />
+            {hasForgedOutfit && (
+              <WowheadExportPanel
+                approach={displayApproach}
+                hideHead={hideHead}
+                hideBack={hideBack}
+              />
+            )}
           </div>
 
           <OutfitInspector
@@ -663,6 +677,7 @@ export function App() {
             lockedSlots={lockedSlots}
             onToggleLockSlot={handleToggleLockSlot}
             onClearLockedSlots={handleClearLockedSlots}
+            hasForgedOutfit={hasForgedOutfit}
             onRefineOutfit={async (instruction) => {
               const activeKey = geminiKey;
               setPreferredViewMode('forged');

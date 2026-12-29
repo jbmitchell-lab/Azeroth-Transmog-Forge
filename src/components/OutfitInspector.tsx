@@ -50,6 +50,7 @@ interface OutfitInspectorProps {
   onVisualPolish: () => void;
   isPolishing: boolean;
   canVisualPolish: boolean;
+  hasForgedOutfit?: boolean;
 }
 
 function AvailabilityBadge({ category }: { category: AvailabilityCategory }) {
@@ -169,6 +170,7 @@ export function OutfitInspector({
   onVisualPolish,
   isPolishing,
   canVisualPolish,
+  hasForgedOutfit = true,
 }: OutfitInspectorProps) {
   const [pickerSlot, setPickerSlot] = useState<{
     slot: EquipSlot;
@@ -189,9 +191,32 @@ export function OutfitInspector({
 
   // Refresh Wowhead hover tooltips whenever outfit items change
   useEffect(() => {
+    if (!hasForgedOutfit) return;
     const id = window.setTimeout(() => refreshWowheadTooltips(), 120);
     return () => window.clearTimeout(id);
-  }, [approach]);
+  }, [approach, hasForgedOutfit]);
+
+  if (!hasForgedOutfit) {
+    return (
+      <section className="inspector-shell inspector-shell--empty" aria-label="Armor and Weapon Slot Ledger">
+        <div className="concept-banner concept-banner--empty">
+          <div className="concept-banner__head">
+            <div>
+              <span className="panel-eyebrow">Awaiting Transmog Description</span>
+              <h2 className="concept-banner__title">Ready to Forge Directions 1–3</h2>
+            </div>
+          </div>
+          <p className="concept-banner__summary">
+            Enter a natural-language description in the prompt bar above (for example, colors,
+            mood, weapon style, or hidden slots) and click <strong>Forge Transmog</strong> to
+            populate <strong>Direction 1 (Grounded &amp; Practical)</strong>,{' '}
+            <strong>Direction 2 (Heroic &amp; Iconic)</strong>, and{' '}
+            <strong>Direction 3 (Bold Twist / Set)</strong>.
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="inspector-shell" aria-label="Armor and Weapon Slot Ledger">
