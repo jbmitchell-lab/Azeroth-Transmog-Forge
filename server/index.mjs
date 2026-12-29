@@ -196,59 +196,64 @@ async function fetchModelAssetWithRetry(rawPath) {
   };
 }
 
-// Load verified expanded DB2 catalog on startup and pre-populate compact
-// per-armor-type catalogs (Cloth, Leather, Mail, Plate + Cosmetic/weapons)
-// so every class gets its full, unfiltered eligible catalog in Gemini with zero premature pruning.
+// Load verified expanded DB2 catalog on startup and pre-populate per-armor-type lists
+// plus optional pre-computed 256-dim int8 semantic embeddings over RichVisualSpec.
 let expandedCatalog = [];
 const catalogItemById = new Map();
-const compactCatalogByArmorType = {
-  Cloth: '',
-  Leather: '',
-  Mail: '',
-  Plate: '',
+const eligibleItemsByArmorType = {
+  Cloth: [],
+  Leather: [],
+  Mail: [],
+  Plate: [],
 };
 const COMPACT_HEADER =
-  'id|slot|name|baseHex|trimHex|glowHex|color|metalFinish|accent|silhouette|material|bulk|glow|vibes|set|exp|tier|fid|avail|wpn|vis';
+  'id|slot|name|colors|trim|metalFinish|temp|sat|ornate|bulk|wear|tone|material|archetype|motif|glow|set|exp|tier|avail|wpn|summary';
 
 function formatCompactCatalogRow(item) {
   const v = item.visual || {};
   const rv = item.richVisual || null;
   const s = item.source || {};
   const prov = item.provenance || {};
-  const vibes = Array.isArray(v.vibeTags) ? v.vibeTags.slice(0, 3).join(',') : '';
-  const name = String(item.name || '').replace(/\|/g, '/');
-  const setName = String(item.setName || '').replace(/\|/g, '/');
+  const clean = (val) => String(val || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+  const colors = rv && Array.isArray(rv.dominantColors)
+    ? rv.dominantColors.slice(0, 2).join(', ')
+    : (v.colorFamily || '');
+  const trim = rv && Array.isArray(rv.trimAndAccents)
+    ? rv.trimAndAccents.slice(0, 2).join(', ')
+    : (v.accentColor || '');
   const metalCol = rv ? rv.metalFinish : (v.metalTrim || '');
   const matCol = rv
-    ? `${rv.readsAsWeight || rv.readsAsForm || rv.primaryMaterial}${rv.weaponRole ? `(${rv.weaponRole})` : ''}`
+    ? `${rv.readsAsWeight || rv.readsAsForm || rv.primaryMaterial || ''}${rv.weaponRole ? `(${rv.weaponRole})` : ''}${rv.materialMismatchNote ? ` [!${rv.materialMismatchNote}]` : ''}`
     : (v.material || '');
-  const visNote = rv
-    ? `[2x2:${rv.ornateness},${rv.wearAndTear},${rv.tone},sat=${rv.saturation}] ${String(rv.visualSummary || '').replace(/\|/g, '/')} Match: ${String(rv.matchingGuidance || '').replace(/\|/g, '/')}`
-    : v.visionVerified
-      ? `[VERIFIED${v.subdued ? ',SUBDUED' : ''}] ${String(v.visualNote || '').replace(/\|/g, '/')}`
-      : '';
+  const glowCol = rv?.glow?.level && rv.glow.level !== 'none'
+    ? `${rv.glow.level}:${rv.glow.color || ''}`
+    : (v.glowLevel || 'none');
+  const summary = rv
+    ? `${clean(rv.visualSummary)} Match: ${clean(rv.matchingGuidance)}`
+    : clean(v.visualNote || '');
   return [
     item.id,
     item.slot,
-    name,
-    v.primaryHex || '',
-    v.secondaryHex || '',
-    v.emissiveHex || '',
-    v.colorFamily || '',
-    metalCol,
-    v.accentColor || '',
-    rv ? rv.silhouette : (v.silhouette || ''),
-    matCol,
-    rv ? rv.bulkiness : (v.bulkiness || ''),
-    v.glowLevel || '',
-    vibes,
-    setName,
-    item.expansion || '',
-    prov.tierClass || '',
-    item.fidelityScore || 90,
-    s.category || 'obtainable',
-    item.weaponSubtype || '',
-    visNote,
+    clean(item.name),
+    clean(colors),
+    clean(trim),
+    clean(metalCol),
+    clean(rv?.colorTemperature || ''),
+    clean(rv?.saturation || ''),
+    clean(rv?.ornateness || ''),
+    clean(rv?.bulkiness || v.bulkiness || ''),
+    clean(rv?.wearAndTear || ''),
+    clean(rv?.tone || ''),
+    clean(matCol),
+    clean(rv?.visualArchetype || ''),
+    clean(rv?.culturalMotif || ''),
+    clean(glowCol),
+    clean(item.setName),
+    clean(item.expansion),
+    clean(prov.tierClass),
+    clean(s.category || 'obtainable'),
+    clean(item.weaponSubtype),
+    summary,
   ].join('|');
 }
 
@@ -260,7 +265,7 @@ try {
       catalogItemById.set(item.id, item);
     }
     for (const armor of ['Cloth', 'Leather', 'Mail', 'Plate']) {
-      const eligible = expandedCatalog.filter(
+      eligibleItemsByArmorType[armor] = expandedCatalog.filter(
         (it) =>
           it.armorType === armor ||
           it.armorType === 'Cosmetic' ||
@@ -268,17 +273,108 @@ try {
           it.slot === 'offHand' ||
           it.slot === 'back'
       );
-      compactCatalogByArmorType[armor] = [
-        COMPACT_HEADER,
-        ...eligible.map(formatCompactCatalogRow),
-      ].join('\n');
     }
     console.log(
-      `[Forge Server] Loaded ${expandedCatalog.length} verified DB2 items & pre-populated Cloth/Leather/Mail/Plate full catalogs.`
+      `[Forge Server] Loaded ${expandedCatalog.length} verified DB2 items & pre-indexed Cloth/Leather/Mail/Plate catalogs.`
     );
   }
 } catch (err) {
   console.warn('[Forge Server] Failed to load expandedDb2Catalog.json:', err.message);
+}
+
+// Fast in-memory TF-IDF / BM25 semantic text index over all 6,190 verified 3D RichVisualSpec descriptions
+// (works instantly with zero latency and zero API quota cost; blends seamlessly with Gemini embeddings when present)
+const STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'onto', 'over', 'under',
+  'are', 'was', 'were', 'has', 'have', 'had', 'not', 'but', 'its', 'his', 'her', 'their',
+  'you', 'your', 'our', 'can', 'will', 'would', 'should', 'could', 'make', 'look', 'looks',
+  'like', 'very', 'more', 'most', 'some', 'any', 'all', 'none', 'pairs', 'well', 'clashes',
+]);
+function tokenizeRichText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+}
+
+const richDocTokensById = new Map();
+const tokenIdf = new Map();
+if (expandedCatalog.length > 0) {
+  const df = new Map();
+  for (const item of expandedCatalog) {
+    const rv = item.richVisual || {};
+    const docText = [
+      item.name || '',
+      item.setName || '',
+      item.expansion || '',
+      ...(Array.isArray(rv.dominantColors) ? rv.dominantColors : []),
+      ...(Array.isArray(rv.trimAndAccents) ? rv.trimAndAccents : []),
+      rv.metalFinish || '',
+      rv.readsAsWeight || '',
+      rv.readsAsForm || '',
+      rv.primaryMaterial || '',
+      rv.visualArchetype || '',
+      rv.culturalMotif || '',
+      rv.wearAndTear || '',
+      rv.ornateness || '',
+      rv.tone || '',
+      rv.weaponRole || '',
+      rv.visualSummary || '',
+      ...(Array.isArray(rv.notableDetails) ? rv.notableDetails : []),
+    ].join(' ');
+    const toks = new Set(tokenizeRichText(docText));
+    richDocTokensById.set(item.id, toks);
+    for (const t of toks) {
+      df.set(t, (df.get(t) || 0) + 1);
+    }
+  }
+  const N = expandedCatalog.length;
+  for (const [t, count] of df.entries()) {
+    tokenIdf.set(t, Math.log((N + 1) / (count + 1)) + 1);
+  }
+}
+
+function computeRichTfIdfScore(itemId, queryTokens) {
+  if (!queryTokens.length) return 0;
+  const docSet = richDocTokensById.get(itemId);
+  if (!docSet) return 0;
+  let sum = 0;
+  for (const qt of queryTokens) {
+    if (docSet.has(qt)) {
+      sum += tokenIdf.get(qt) || 1;
+    }
+  }
+  return sum;
+}
+
+// Load pre-computed 256-dim int8 semantic embeddings over RichVisualSpec (if generated)
+let embeddingDim = 256;
+let embeddingScale = 360.0;
+const embeddingById = new Map();
+const embeddingsPath = path.join(ROOT, 'server', 'data', 'richVisualEmbeddings.json');
+try {
+  if (fs.existsSync(embeddingsPath)) {
+    const embData = JSON.parse(fs.readFileSync(embeddingsPath, 'utf-8'));
+    embeddingDim = Number(embData.dim || 256);
+    embeddingScale = Number(embData.scale || 360.0);
+    const rawBuf = Buffer.from(embData.vectorsB64 || '', 'base64');
+    const ids = Array.isArray(embData.ids) ? embData.ids : [];
+    for (let i = 0; i < ids.length; i++) {
+      const offset = i * embeddingDim;
+      if (offset + embeddingDim <= rawBuf.length) {
+        embeddingById.set(
+          Number(ids[i]),
+          new Int8Array(rawBuf.buffer, rawBuf.byteOffset + offset, embeddingDim)
+        );
+      }
+    }
+    console.log(
+      `[Forge Server] Loaded ${embeddingById.size} semantic RichVisualSpec embeddings (${embeddingDim}-dim int8).`
+    );
+  }
+} catch (err) {
+  console.warn('[Forge Server] Failed to load richVisualEmbeddings.json:', err.message);
 }
 
 // Load full Blizzard Retail itemId -> [inventoryType, displayId] index (127k+ items)
@@ -466,12 +562,14 @@ app.post('/api/armory/blizzard', async (req, res) => {
       const effectiveId = Number(transmogId || item?.item?.id || 0);
       if (!effectiveId) continue;
 
-      // Prefer exact modified appearance ID (captures Heroic/Mythic/LFR/Normal color variant!)
-      const modAppId = Number(
-        item?.transmog?.item_modified_appearance_id ||
-          item?.modified_appearance_id ||
-          0
-      );
+      // Prefer exact modified appearance ID (captures Heroic/Mythic/LFR/Normal color variant!).
+      // CRITICAL: When an item IS transmogged (transmogId > 0), NEVER fall back to the
+      // un-transmogged base item's modified_appearance_id, or weapons/off-hands will show
+      // their original appearance instead of the transmog!
+      const modAppId =
+        transmogId > 0
+          ? Number(item?.transmog?.item_modified_appearance_id || 0)
+          : Number(item?.modified_appearance_id || 0);
       const disp =
         (modAppId > 0 && modifiedAppearanceIndex[String(modAppId)]) ||
         itemDisplayIndex[String(effectiveId)];
@@ -732,14 +830,21 @@ app.get('/api/wowhead/tooltip/:itemId', async (req, res) => {
 });
 
 // =========================================================================
-// 4. Two-Stage Grounded Gemini 2.5 Flash Transmog Director
-//    Stage 1: Deep comprehension (mood, silhouette, negatives, weapon subtypes, colors)
-//    Stage 2: Grounded item curation choosing verified Blizzard DB2 Item IDs
+// 4. Two-Stage Grounded Gemini Transmog Director
+//    Stage 1: Deep comprehension -> structured RichVisualSpec Art Direction Brief
+//    Hybrid Shortlister: 256-dim semantic embeddings + exact RichVisualSpec scoring (top ~42/slot)
+//    Stage 2: Anchor-first curation from focused shortlist (supports locked slots & refinement)
+//    Post-Pass: Deterministic Coherence Auditor & Outlier Swapper
 // =========================================================================
 async function callGeminiJson(apiKey, systemInstruction, userPayload, temperature = 0.45) {
   const primary = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
   const modelChain = Array.from(
-    new Set([primary, 'gemini-3.5-flash', 'gemini-2.5-flash-lite'])
+    new Set([
+      primary,
+      'gemini-3.1-flash-lite-preview',
+      'gemini-3-flash-preview',
+      'gemini-3.5-flash',
+    ])
   );
   const payloadText = typeof userPayload === 'string' ? userPayload : JSON.stringify(userPayload);
 
@@ -752,11 +857,14 @@ async function callGeminiJson(apiKey, systemInstruction, userPayload, temperatur
       }
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         modelId
-      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      )}:generateContent`;
 
       const resp = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemInstruction }] },
           contents: [{ role: 'user', parts: [{ text: payloadText }] }],
@@ -793,15 +901,80 @@ async function callGeminiJson(apiKey, systemInstruction, userPayload, temperatur
       if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
         throw new Error(cleanMsg);
       }
-      // 404 (model unavailable) -> jump straight to the next fallback model
       if (resp.status === 404) {
         break;
       }
-      // 503 / 429 / 500 -> retry once, then try the next fallback model
     }
   }
 
   throw new Error(`Gemini temporarily busy across Flash models (${lastMessage})`);
+}
+
+async function embedQueryText(apiKey, text) {
+  if (embeddingById.size === 0 || !text) return null;
+  try {
+    const resp = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          model: 'models/gemini-embedding-001',
+          content: { parts: [{ text }] },
+          taskType: 'RETRIEVAL_QUERY',
+          outputDimensionality: embeddingDim,
+        }),
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const values = data?.embedding?.values;
+    if (!Array.isArray(values) || values.length !== embeddingDim) return null;
+    let norm = 0;
+    for (let i = 0; i < values.length; i++) norm += values[i] * values[i];
+    norm = Math.sqrt(norm) || 1;
+    const unit = new Float32Array(embeddingDim);
+    for (let i = 0; i < embeddingDim; i++) unit[i] = values[i] / norm;
+    return unit;
+  } catch {
+    return null;
+  }
+}
+
+function cosineSimQueryToInt8(qUnit, int8Vec) {
+  if (!qUnit || !int8Vec || int8Vec.length !== qUnit.length) return 0;
+  let dot = 0;
+  for (let i = 0; i < qUnit.length; i++) {
+    dot += qUnit[i] * int8Vec[i];
+  }
+  return dot / embeddingScale;
+}
+
+const METAL_WARMTH_MAP = {
+  'bright-gold': 'warm',
+  'dull-bronze': 'warm',
+  copper: 'warm',
+  'polished-chrome': 'cool',
+  'weathered-steel': 'cool',
+  'oxidized-teal-steel': 'cool',
+  'matte-dark-iron': 'neutral',
+  none: 'neutral',
+};
+
+function normalizeMetalFamily(metal) {
+  const m = String(metal || '').toLowerCase();
+  if (m.includes('gold')) return 'bright-gold';
+  if (m.includes('bronze')) return 'dull-bronze';
+  if (m.includes('copper')) return 'copper';
+  if (m.includes('chrome') || m.includes('silver')) return 'polished-chrome';
+  if (m.includes('oxidized') || m.includes('teal')) return 'oxidized-teal-steel';
+  if (m.includes('steel')) return 'weathered-steel';
+  if (m.includes('dark-iron') || m.includes('iron')) return 'matte-dark-iron';
+  return 'none';
 }
 
 function isCompatibleForServerRag(item, ctx) {
@@ -826,6 +999,307 @@ function isCompatibleForServerRag(item, ctx) {
   return true;
 }
 
+function scoreItemForBrief(item, stage1, queryVec, queryTokens, anchorMetal, anchorTemp) {
+  const rv = item.richVisual || {};
+  const v = item.visual || {};
+  const brief = stage1.artDirectionBrief || {};
+  let score = 0;
+
+  // 1. Hybrid semantic retrieval: Gemini 256-dim embedding similarity + IDF-weighted RichVisualSpec match
+  if (queryVec) {
+    const emb = embeddingById.get(item.id);
+    if (emb) {
+      score += cosineSimQueryToInt8(queryVec, emb) * 65;
+    }
+  }
+  if (queryTokens && queryTokens.length > 0) {
+    score += Math.min(48, computeRichTfIdfScore(item.id, queryTokens) * 2.4);
+  }
+
+  // 2. Tone & silly/novelty guard
+  const targetTone = String(stage1.targetTone || '').toLowerCase();
+  const itemTone = String(rv.tone || '').toLowerCase();
+  if (itemTone) {
+    if (targetTone && itemTone.includes(targetTone.split('/')[0].trim())) {
+      score += 14;
+    } else if (
+      itemTone.includes('whimsical') &&
+      !targetTone.includes('whimsical') &&
+      !targetTone.includes('novelty') &&
+      !targetTone.includes('silly')
+    ) {
+      score -= 35;
+    }
+  }
+
+  // 3. Metal finish & warmth lock
+  const desiredMetals = new Set(
+    [
+      ...(Array.isArray(stage1.targetMetalFinishes) ? stage1.targetMetalFinishes : []),
+      brief.metalTrim,
+      anchorMetal,
+    ]
+      .filter(Boolean)
+      .map(normalizeMetalFamily)
+      .filter((m) => m !== 'none')
+  );
+  const itemMetal = normalizeMetalFamily(rv.metalFinish || v.metalTrim);
+  if (desiredMetals.size > 0 && itemMetal !== 'none') {
+    if (desiredMetals.has(itemMetal)) {
+      score += 22;
+    } else {
+      const itemW = METAL_WARMTH_MAP[itemMetal] || 'neutral';
+      const anyWarm = Array.from(desiredMetals).some((m) => METAL_WARMTH_MAP[m] === 'warm');
+      const anyCool = Array.from(desiredMetals).some((m) => METAL_WARMTH_MAP[m] === 'cool');
+      if ((anyWarm && !anyCool && itemW === 'cool') || (anyCool && !anyWarm && itemW === 'warm')) {
+        score -= 24;
+      }
+    }
+  }
+
+  // 4. Saturation, glow, temperature, wear & ornateness
+  const targetSat = String(stage1.targetSaturation || '').toLowerCase();
+  if (targetSat && rv.saturation && rv.saturation.toLowerCase() === targetSat) {
+    score += 12;
+  }
+  const targetTemp = String(stage1.targetColorTemperature || anchorTemp || '').toLowerCase();
+  if (targetTemp && rv.colorTemperature && rv.colorTemperature !== 'neutral' && targetTemp !== 'neutral') {
+    if (rv.colorTemperature === targetTemp) score += 10;
+    else if (
+      (targetTemp === 'warm' && rv.colorTemperature === 'cool') ||
+      (targetTemp === 'cool' && rv.colorTemperature === 'warm')
+    ) {
+      score -= 14;
+    }
+  }
+
+  const itemGlow = rv.glow?.level || v.glowLevel || 'none';
+  if (stage1.preferMinimalGlow || stage1.glowLevel === 'none' || targetSat === 'muted') {
+    if (itemGlow === 'none') score += 12;
+    else if (itemGlow === 'heavy') score -= 26;
+  } else if (stage1.glowLevel && itemGlow === stage1.glowLevel) {
+    score += 12;
+  }
+
+  const targetOrnate = String(stage1.targetOrnateness || '').toLowerCase();
+  if (targetOrnate && rv.ornateness) {
+    if (rv.ornateness.toLowerCase().includes(targetOrnate.split('/')[0].trim())) score += 10;
+    else if (targetOrnate.includes('plain') && rv.ornateness.includes('extreme')) score -= 18;
+  }
+
+  const targetWear = String(stage1.targetWearAndTear || '').toLowerCase();
+  if (targetWear && rv.wearAndTear) {
+    if (rv.wearAndTear.toLowerCase().includes(targetWear.split('/')[0].trim())) score += 8;
+  }
+
+  // 5. Dominant colors, forbidden colors, archetype & cultural motif
+  const haystack = [
+    ...(Array.isArray(rv.dominantColors) ? rv.dominantColors : []),
+    ...(Array.isArray(rv.trimAndAccents) ? rv.trimAndAccents : []),
+    rv.visualSummary || '',
+    rv.visualArchetype || '',
+    rv.culturalMotif || '',
+    rv.readsAsWeight || '',
+    rv.readsAsForm || '',
+    item.name || '',
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  const colorTerms = [
+    ...(Array.isArray(stage1.colorKeywords) ? stage1.colorKeywords : []),
+    ...(brief.baseColor ? String(brief.baseColor).split(/[\s,/]+/) : []),
+  ]
+    .map((w) => String(w).toLowerCase().trim())
+    .filter((w) => w.length >= 3);
+  for (const cw of colorTerms.slice(0, 6)) {
+    if (haystack.includes(cw)) score += 9;
+  }
+
+  const forbidden = Array.isArray(brief.forbiddenColors) ? brief.forbiddenColors : [];
+  const domText = (Array.isArray(rv.dominantColors) ? rv.dominantColors.join(' ') : '').toLowerCase();
+  for (const fc of forbidden) {
+    const cleanFc = String(fc || '').toLowerCase().trim();
+    if (cleanFc.length >= 3 && domText.includes(cleanFc)) {
+      score -= 22;
+    }
+  }
+
+  for (const arch of Array.isArray(stage1.targetArchetypes) ? stage1.targetArchetypes : []) {
+    const token = String(arch || '').toLowerCase().split('/')[0].trim();
+    if (token.length >= 3 && haystack.includes(token)) score += 10;
+  }
+  for (const motif of Array.isArray(stage1.targetCulturalMotifs) ? stage1.targetCulturalMotifs : []) {
+    const token = String(motif || '').toLowerCase().split('/')[0].trim();
+    if (token.length >= 3 && haystack.includes(token)) score += 10;
+  }
+
+  // 6. Hard constraints (robes, bulk, obtainability, weapon subtypes)
+  if (stage1.avoidRobeOrKilt && (v.isRobe || item.inventoryType === 20 || /\b(robe|kilt|skirt)\b/i.test(rv.coverage || ''))) {
+    score -= 80;
+  }
+  if (stage1.preferRobeOrKilt && item.slot === 'chest' && (v.isRobe || item.inventoryType === 20)) {
+    score += 24;
+  }
+  if (stage1.obtainableOnly && item.source?.category === 'legacy') {
+    score -= 45;
+  }
+  if (item.slot === 'shoulder' && stage1.shoulderBulk) {
+    const bulk = (rv.bulkiness || v.bulkiness || '').toLowerCase();
+    if (stage1.shoulderBulk === 'minimal' && (bulk === 'minimal' || bulk === 'moderate')) score += 16;
+    if (stage1.shoulderBulk === 'minimal' && (bulk === 'bulky' || bulk === 'oversized')) score -= 24;
+    if (stage1.shoulderBulk === 'bulky' && (bulk === 'bulky' || bulk === 'oversized')) score += 14;
+  }
+  if (item.slot === 'mainHand' || item.slot === 'offHand') {
+    const sub = String(item.weaponSubtype || '').toLowerCase();
+    const prefWpn = Array.isArray(stage1.preferredWeaponSubtypes) ? stage1.preferredWeaponSubtypes : [];
+    const avoidWpn = Array.isArray(stage1.avoidWeaponSubtypes) ? stage1.avoidWeaponSubtypes : [];
+    if (prefWpn.length > 0) {
+      const matched = prefWpn.some((w) => {
+        const cleanW = String(w).toLowerCase();
+        if (cleanW === '2h-weapon') {
+          return ['2h-axe', '2h-mace', '2h-sword', 'polearm', 'staff', 'bow', 'gun', 'crossbow'].includes(sub) || item.inventoryType === 17;
+        }
+        return sub === cleanW || sub.includes(cleanW) || haystack.includes(cleanW.replace('1h-', '').replace('2h-', ''));
+      });
+      score += matched ? 32 : -22;
+    }
+    if (avoidWpn.some((w) => sub.includes(String(w).toLowerCase()))) {
+      score -= 50;
+    }
+    if (stage1.weaponRole && rv.weaponRole && rv.weaponRole.toLowerCase().includes(String(stage1.weaponRole).toLowerCase().split('/')[0].trim())) {
+      score += 12;
+    }
+  }
+
+  // Slight fidelity tie-breaker
+  score += ((item.fidelityScore || 90) - 85) * 0.15;
+  return score;
+}
+
+function shortlistCatalogForBrief(eligibleItems, stage1, context, queryVec, semanticQueryText, lockedItems, extraCuratedById) {
+  const queryTokens = Array.from(new Set(tokenizeRichText(semanticQueryText)));
+  const lockedBySlot = lockedItems && typeof lockedItems === 'object' ? lockedItems : {};
+  let anchorMetal = null;
+  let anchorTemp = null;
+  for (const id of Object.values(lockedBySlot)) {
+    const it = catalogItemById.get(Number(id)) || extraCuratedById.get(Number(id));
+    if (it?.richVisual) {
+      if (!anchorMetal && it.richVisual.metalFinish && it.richVisual.metalFinish !== 'none') {
+        anchorMetal = it.richVisual.metalFinish;
+      }
+      if (!anchorTemp && it.richVisual.colorTemperature && it.richVisual.colorTemperature !== 'neutral') {
+        anchorTemp = it.richVisual.colorTemperature;
+      }
+    }
+  }
+
+  const bySlot = new Map();
+  const seenIds = new Set();
+  const pushCandidate = (item) => {
+    if (!item || seenIds.has(item.id)) return;
+    if (!isCompatibleForServerRag(item, context)) return;
+    seenIds.add(item.id);
+    const list = bySlot.get(item.slot) || [];
+    list.push({
+      item,
+      score: scoreItemForBrief(item, stage1, queryVec, queryTokens, anchorMetal, anchorTemp),
+    });
+    bySlot.set(item.slot, list);
+  };
+
+  for (const item of eligibleItems) pushCandidate(item);
+  for (const item of extraCuratedById.values()) pushCandidate(item);
+
+  const shortlistBySlot = {};
+  const rows = [COMPACT_HEADER];
+  const PER_SLOT_LIMIT = 42;
+
+  for (const [slot, entries] of bySlot.entries()) {
+    entries.sort((a, b) => b.score - a.score);
+    const picked = entries.slice(0, PER_SLOT_LIMIT);
+    const lockedId = Number(lockedBySlot[slot] || 0);
+    if (lockedId && !picked.some((e) => e.item.id === lockedId)) {
+      const found = entries.find((e) => e.item.id === lockedId);
+      if (found) picked.unshift(found);
+    }
+    shortlistBySlot[slot] = picked.map((e) => e.item);
+    for (const e of picked) {
+      rows.push(formatCompactCatalogRow(e.item));
+    }
+  }
+
+  return {
+    shortlistBySlot,
+    compactText: rows.join('\n'),
+    totalShortlisted: rows.length - 1,
+  };
+}
+
+function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItems) {
+  const lockedBySlot = lockedItems && typeof lockedItems === 'object' ? lockedItems : {};
+  const brief = stage1.artDirectionBrief || {};
+  const repairs = [];
+
+  // Determine anchor metal warmth & tone from locked items first, else chest/shoulder/head
+  const anchorOrder = [...Object.keys(lockedBySlot), 'chest', 'shoulder', 'head', 'legs', 'mainHand'];
+  let anchorMetalWarmth = METAL_WARMTH_MAP[normalizeMetalFamily(brief.metalTrim)] || 'neutral';
+  for (const slot of anchorOrder) {
+    const id = Number(lockedBySlot[slot] || cleanPicks[slot]?.id || 0);
+    if (!id) continue;
+    const it = catalogItemById.get(id);
+    const mf = normalizeMetalFamily(it?.richVisual?.metalFinish || it?.visual?.metalTrim);
+    const w = METAL_WARMTH_MAP[mf];
+    if (w && w !== 'neutral') {
+      anchorMetalWarmth = w;
+      break;
+    }
+  }
+
+  const wantsSubdued =
+    Boolean(stage1.preferMinimalGlow) ||
+    stage1.glowLevel === 'none' ||
+    String(stage1.targetSaturation || '').toLowerCase() === 'muted';
+  const targetTone = String(stage1.targetTone || '').toLowerCase();
+  const forbidWhimsical = !targetTone.includes('whimsical') && !targetTone.includes('novelty') && !targetTone.includes('silly');
+
+  const isClashing = (item) => {
+    const rv = item?.richVisual;
+    if (!rv) return null;
+    if (forbidWhimsical && String(rv.tone || '').toLowerCase().includes('whimsical')) {
+      return 'whimsical tone clash';
+    }
+    if (wantsSubdued && rv.glow?.level === 'heavy') {
+      return 'heavy glow on subdued brief';
+    }
+    const mf = normalizeMetalFamily(rv.metalFinish);
+    const w = METAL_WARMTH_MAP[mf] || 'neutral';
+    if (anchorMetalWarmth !== 'neutral' && w !== 'neutral' && w !== anchorMetalWarmth) {
+      return `${mf} (${w}) clashes with ${anchorMetalWarmth} metal anchor`;
+    }
+    return null;
+  };
+
+  for (const [slot, pick] of Object.entries(cleanPicks)) {
+    if (lockedBySlot[slot]) continue; // Never override user-locked slots
+    const current = catalogItemById.get(pick.id);
+    const reason = isClashing(current);
+    if (!reason) continue;
+
+    const candidates = shortlistBySlot[slot] || [];
+    const replacement = candidates.find((cand) => cand.id !== pick.id && !isClashing(cand));
+    if (replacement) {
+      cleanPicks[slot] = {
+        id: replacement.id,
+        rationale: `Auto-harmonized (${reason}): ${replacement.richVisual?.visualSummary || replacement.name}`.slice(0, 240),
+      };
+      repairs.push(`${slot} swapped to ${replacement.name} (${reason})`);
+    }
+  }
+
+  return repairs;
+}
+
 app.post('/api/ai/forge', async (req, res) => {
   const headerKey = typeof req.headers['x-gemini-api-key'] === 'string'
     ? req.headers['x-gemini-api-key'].trim()
@@ -839,18 +1313,45 @@ app.post('/api/ai/forge', async (req, res) => {
     return;
   }
 
-  const { prompt, context, clientCandidatesBySlot, approachesSummary } = req.body || {};
+  const {
+    prompt,
+    context,
+    clientCandidatesBySlot,
+    approachesSummary,
+    lockedItems,
+    refinementInstruction,
+  } = req.body || {};
   if (!prompt || !context) {
     res.status(400).json({ error: 'Missing prompt or character context' });
     return;
   }
 
   try {
-    // STAGE 1: Concept Expansion — treat user prompt as starter clues and expand into a complete,
-    // opinionated Art Direction Brief (palette, metal trim lock, silhouette, forbidden colors, hidden slots).
+    // Describe any user-locked items with their verified 3D RichVisualSpec so Stage 1 & 2 build around them
+    const lockedSummary = {};
+    if (lockedItems && typeof lockedItems === 'object') {
+      for (const [slot, rawId] of Object.entries(lockedItems)) {
+        const it = catalogItemById.get(Number(rawId));
+        if (it) {
+          lockedSummary[slot] = {
+            id: it.id,
+            name: it.name,
+            dominantColors: it.richVisual?.dominantColors,
+            metalFinish: it.richVisual?.metalFinish,
+            colorTemperature: it.richVisual?.colorTemperature,
+            saturation: it.richVisual?.saturation,
+            tone: it.richVisual?.tone,
+            visualSummary: it.richVisual?.visualSummary,
+          };
+        }
+      }
+    }
+
+    // STAGE 1: Concept Expansion -> Structured RichVisualSpec Art Direction Brief
     const stage1System = `You are the Master Transmog Art Director for World of Warcraft.
 TREAT THE USER'S PROMPT AS STARTER CLUES, NOT A LITERAL FILTER LIST.
-Even if the player only wrote 4–10 words (e.g. "dark iron shaman, no shoulders, sea witch"), invent a complete, opinionated, cohesive Art Direction Brief for ALL unspecified slots so the final outfit looks intentionally designed from head to toe.
+Even if the player only wrote 4–10 words, invent a complete, opinionated, cohesive Art Direction Brief for ALL unspecified slots so the final outfit looks intentionally designed from head to toe.
+If lockedItems or a refinementInstruction are provided, treat the locked items' verified 3D colors/metalFinish as the immutable visual anchor and apply the refinementInstruction to all unlocked slots.
 Honor all explicit negations strictly (e.g. "do not show his shoulders" -> hiddenSlots: ["shoulder"]).
 
 Return JSON ONLY with this exact schema:
@@ -858,31 +1359,40 @@ Return JSON ONLY with this exact schema:
   "creativeBrief": "2 crisp sentences describing the cohesive character fantasy, silhouette, material finish, and color story.",
   "artDirectionBrief": {
     "fantasy": "1 crisp sentence describing the character archetype/theme",
-    "silhouette": "1 sentence describing overall proportions (e.g. exposed-arm brawler kilt, sleek hooded coat, heavy spiked plate)",
+    "silhouette": "1 sentence describing overall proportions",
     "baseColor": "1 primary armor color (e.g. charcoal, obsidian, crimson, cobalt, emerald, bone, white)",
-    "metalTrim": "EXACTLY ONE metal trim locked across armor & weapons: gold, silver, bronze, dark-iron, or copper",
+    "metalTrim": "EXACTLY ONE metal finish locked across armor & weapons: matte-dark-iron, weathered-steel, polished-chrome, oxidized-teal-steel, dull-bronze, bright-gold, copper, or none",
     "accentGlow": "1 accent/glow color (or 'none' for low-fantasy grounded looks)",
     "forbiddenColors": ["2-4 colors that would clash with this concept"],
-    "materialFamily": "e.g. forged dark iron & weathered fur, gilded plate, tattered cloth & bone"
+    "materialFamily": "e.g. forged dark iron & weathered leather, gilded plate, tattered cloth & bone"
   },
+  "targetMetalFinishes": ["1-2 allowed metalFinish values from: none, matte-dark-iron, weathered-steel, polished-chrome, oxidized-teal-steel, dull-bronze, bright-gold, copper"],
+  "targetColorTemperature": "one of: warm, cool, neutral, mixed",
+  "targetSaturation": "one of: muted, rich, vivid",
+  "targetOrnateness": "one of: plain / utilitarian, moderately detailed, ornate / ceremonial, extreme / monstrous",
+  "targetWearAndTear": "one of: pristine / ceremonial, clean / standard, weathered / battle-worn, tattered / ragged",
+  "targetTone": "one of: serious / grounded, high-fantasy / heroic, dark / menacing, whimsical / novelty / silly",
+  "targetArchetypes": ["1-2 e.g. frontline soldier, wilderness scout, tribal hunter / shaman, dark assassin / rogue, regal noble, battle-mage / caster, monstrous / corrupted, civilian / worker"],
+  "targetCulturalMotifs": ["1-2 e.g. universal / generic, orcish / horde, dwarven / dark-iron, elven / thalassian, human / alliance, troll / zandalari, tribal / primal, vrykul / nordic, undead / necrotic, demonic / fel, draconic, goblin / steampunk, pirate / nautical, cosmic / void"],
+  "weaponRole": "one of: martial weapon, caster staff / focus, tool / improvised, ceremonial / ornate, trophy / monster-part, novelty / joke, or null",
   "primaryTheme": "ONLY if explicitly elemental (lightning, fire, void, frost, light, fel, nature, arcane, iron), otherwise null",
   "secondaryTheme": "one of those 9 themes or null",
-  "headSilhouette": "desired headpiece shape (e.g. 'pirate hat', 'hood', 'open crown / circlet', 'face mask', 'horned', 'full helmet'), or null",
+  "headSilhouette": "desired headpiece shape or null",
   "shoulderBulk": "one of: minimal, medium, bulky, or null",
-  "material": "desired material (e.g. 'forged metal', 'leather', 'cloth', 'bone', 'fur', 'crystal'), or null",
+  "material": "desired material or null",
   "glowLevel": "one of: none, subtle, heavy, or null",
   "vibeTags": ["subset of: pirate, royal, tribal, knight, necrotic, gothic, angelic, viking, ranger, demonic, draconic, cosmic, weathered, steampunk"],
   "avoidRobeOrKilt": boolean,
   "preferRobeOrKilt": boolean,
-  "preferredWeaponSubtypes": ["subset of: 1h-axe, 2h-axe, 1h-mace, 2h-mace, 1h-sword, 2h-sword, staff, polearm, dagger, fist, warglaive, bow, gun, crossbow, shield, offhand-frill"],
+  "preferredWeaponSubtypes": ["subset of: 1h-axe, 2h-axe, 1h-mace, 2h-mace, 1h-sword, 2h-sword, 2h-weapon, staff, polearm, dagger, fist, warglaive, bow, gun, crossbow, shield, offhand-frill"],
   "avoidWeaponSubtypes": ["same vocabulary if player explicitly rejected a weapon type"],
   "hideHeadRequested": boolean,
   "hideBackRequested": boolean,
-  "hiddenSlots": ["subset of: head, shoulder, back, chest, shirt, tabard, wrist, hands, waist, feet — include every slot the player asked to hide or not show"],
+  "hiddenSlots": ["subset of: head, shoulder, back, chest, shirt, tabard, wrist, hands, waist, feet"],
   "obtainableOnly": boolean,
   "preferMinimalGlow": boolean,
-  "colorKeywords": ["up to 5 lowercase single words e.g. charcoal, bronze, crimson, teal, gold, silver, emerald, bone"],
-  "loreKeywords": ["up to 5 lowercase lore/aesthetic terms e.g. blackrock, stormrider, primalist, pirate, knight, tribal, weathered, regal"]
+  "colorKeywords": ["up to 5 lowercase single words"],
+  "loreKeywords": ["up to 5 lowercase lore/aesthetic terms"]
 }`;
 
     const stage1 = await callGeminiJson(
@@ -890,53 +1400,74 @@ Return JSON ONLY with this exact schema:
       stage1System,
       {
         prompt,
+        refinementInstruction: refinementInstruction || null,
+        lockedItems: Object.keys(lockedSummary).length > 0 ? lockedSummary : null,
         character: context,
       },
-      0.4
+      0.35
     );
 
-    // STAGE 2: Anchor-First Full-Catalog Selection using the pre-populated per-armor-type catalog!
-    // ZERO premature 24-item heuristic filtering — Gemini sees the entire eligible catalog for this armor class.
-    const armorKey = ['Cloth', 'Leather', 'Mail', 'Plate'].includes(context.armorType)
-      ? context.armorType
-      : 'Mail';
-    const baseCatalogText = compactCatalogByArmorType[armorKey] || '';
+    // Build semantic query embedding from prompt + refinement + Stage 1 brief (fast <200ms, graceful fallback)
+    const semanticQueryText = [
+      prompt,
+      refinementInstruction || '',
+      stage1.creativeBrief || '',
+      stage1.artDirectionBrief?.fantasy || '',
+      stage1.artDirectionBrief?.materialFamily || '',
+      `Colors: ${stage1.artDirectionBrief?.baseColor || ''} ${(stage1.colorKeywords || []).join(' ')}`,
+      `Metal: ${stage1.artDirectionBrief?.metalTrim || ''} Tone: ${stage1.targetTone || ''} Wear: ${stage1.targetWearAndTear || ''}`,
+    ]
+      .filter(Boolean)
+      .join('. ');
+    const queryVec = await embedQueryText(apiKey, semanticQueryText);
 
     // Include any curated client items not already in expandedCatalog
     const extraCuratedById = new Map();
-    const extraLines = [];
     if (clientCandidatesBySlot && typeof clientCandidatesBySlot === 'object') {
       for (const items of Object.values(clientCandidatesBySlot)) {
         for (const item of items || []) {
           if (!item?.id || catalogItemById.has(item.id) || extraCuratedById.has(item.id)) continue;
           extraCuratedById.set(item.id, item);
-          extraLines.push(formatCompactCatalogRow(item));
         }
       }
     }
-    const fullCatalogForClass =
-      extraLines.length > 0 ? `${baseCatalogText}\n${extraLines.join('\n')}` : baseCatalogText;
+
+    // HYBRID SHORTLISTER: Top ~42 verified 3D items per slot (instead of dumping 2,500+ noisy rows)
+    const armorKey = ['Cloth', 'Leather', 'Mail', 'Plate'].includes(context.armorType)
+      ? context.armorType
+      : 'Mail';
+    const eligibleItems = eligibleItemsByArmorType[armorKey] || [];
+    const { shortlistBySlot, compactText, totalShortlisted } = shortlistCatalogForBrief(
+      eligibleItems,
+      stage1,
+      context,
+      queryVec,
+      semanticQueryText,
+      lockedItems,
+      extraCuratedById
+    );
 
     const stage2System = `You are the Master Transmog Art Director for World of Warcraft.
-You have been given the COMPLETE, UNFILTERED pipe-delimited catalog of verified Blizzard items eligible for this character's armor class (${armorKey} + Cosmetic + Weapons), with their REAL 3D model texture hex colors (baseHex, trimHex, glowHex), color, metalTrim, accent, silhouette, material, bulk, glow, vibes, set, exp, fid, avail, and wpn.
+You have been given a focused, high-relevance shortlist of ${totalShortlisted} verified Blizzard items eligible for this character (${armorKey} + Cosmetic + Weapons), where EVERY item has been visually inspected in 3D (colors, trim, metalFinish, temp, sat, ornate, bulk, wear, tone, material, archetype, motif, glow, summary, and matching guidance).
 
 CRITICAL RULES:
-1. NEVER invent or modify an Item ID. Every ID you output MUST appear verbatim in the attached catalog for that exact slot.
-2. ANCHOR-FIRST DESIGN:
-   - First pick 1-2 Hero Anchor Pieces (typically chest + mainHand, or head + chest) that best embody the Art Direction Brief.
-   - Read their ACTUAL baseHex, trimHex, metalTrim, and accent from the catalog.
+1. NEVER invent or modify an Item ID. Every ID you output MUST appear verbatim in the attached shortlist for that exact slot.
+2. LOCKED SLOTS: If lockedItems are provided, you MUST keep those exact slot->id picks unchanged in BOTH mixed-custom and curated-hybrid, and match all unlocked slots to their verified colors, metalFinish, and tone.
+3. ANCHOR-FIRST DESIGN:
+   - Pick 1-2 Hero Anchor Pieces (or use lockedItems) and read their ACTUAL 3D colors, metalFinish, temp, and summary.
    - Build EVERY remaining visible slot strictly around those anchors so the entire outfit reads as one unified silhouette and palette.
-3. STRICT METAL-TRIM & WEAPON-TO-ARMOR COORDINATION:
-   - NEVER mix warm metal trim (gold / bronze / copper) with cool metal trim (silver / dark-iron) unless explicitly requested.
-   - Your mainHand (and offHand/shield if not 2H) MUST echo the armor's metalTrim or accent/glow hex — never pick a clashing weapon just for its name.
-4. HONOR ALL CONSTRAINTS:
+4. STRICT METAL-FINISH, TONE & WEAPON COORDINATION:
+   - NEVER mix warm metal finishes (bright-gold / dull-bronze / copper) with cool metal finishes (polished-chrome / weathered-steel / oxidized-teal-steel) unless explicitly requested.
+   - NEVER include whimsical/novelty pieces on a serious/grounded concept.
+   - Your mainHand (and offHand/shield if not 2H) MUST echo the armor's metalFinish or dominant colors.
+5. HONOR ALL CONSTRAINTS:
    - Omit (do not pick) any slot listed in stage1.hiddenSlots.
-   - If avoidRobeOrKilt is true, NEVER pick items with silhouette "full robe" or "kilt / skirt".
+   - If avoidRobeOrKilt is true, NEVER pick robes or kilts.
    - If obtainableOnly is true, avoid avail="legacy".
    - Leave "shirt" and "tabard" omitted unless the concept genuinely benefits from an undershirt or tabard.
-5. APPROACH RULES:
+6. APPROACH RULES:
    - "mixed-custom": Cohesive custom transmog spanning at least 4 distinct expansions (exp) with max 2 pieces from any single set.
-   - "curated-hybrid": Lock 2-3 anchor pieces from one strong set and fill the remaining slots from other sets/expansions matching the exact baseColor, metalTrim, and accent.
+   - "curated-hybrid": Lock 2-3 anchor pieces from one strong set and fill the remaining slots from other sets/expansions matching the exact colors and metalFinish.
    - "iconic-tier": Do NOT change items — only write conceptName and aiCommentary if iconic-tier is present in currentApproaches.
 
 Return JSON ONLY matching:
@@ -947,7 +1478,7 @@ Return JSON ONLY matching:
       "conceptName": "2-5 evocative words",
       "aiCommentary": "2 expert sentences explaining the concept, silhouette proportions for this race, and how armor + weapons coordinate.",
       "anchorSlots": ["chest", "mainHand"],
-      "colorAudit": "1 crisp sentence confirming base color, metalTrim lock, and weapon-to-armor harmony.",
+      "colorAudit": "1 crisp sentence confirming dominant colors, metalFinish lock, and weapon-to-armor harmony.",
       "picks": {
         "head": { "id": 12345, "rationale": "1 short visual reason" },
         "chest": { "id": 12346, "rationale": "1 short visual reason" }
@@ -971,19 +1502,25 @@ Return JSON ONLY matching:
 
     const stage2UserPrompt = [
       `PLAYER PROMPT: ${prompt}`,
+      refinementInstruction ? `REFINEMENT TWEAK: ${refinementInstruction}` : '',
+      Object.keys(lockedSummary).length > 0
+        ? `LOCKED SLOTS (MUST KEEP EXACT IDs): ${JSON.stringify(lockedSummary)}`
+        : '',
       `CHARACTER: ${JSON.stringify(context)}`,
       `STAGE 1 ART DIRECTION BRIEF & CONSTRAINTS: ${JSON.stringify(stage1)}`,
       `CURRENT APPROACHES SUMMARY: ${JSON.stringify(approachesSummary || [])}`,
       '',
-      `FULL ELIGIBLE ${armorKey.toUpperCase()} + COSMETIC + WEAPONS CATALOG (${fullCatalogForClass.split('\n').length - 1} items):`,
-      fullCatalogForClass,
-    ].join('\n');
+      `VERIFIED 3D SHORTLIST (${totalShortlisted} top-ranked ${armorKey.toUpperCase()} + COSMETIC + WEAPONS items${queryVec ? ', semantic + RichVisualSpec ranked' : ', RichVisualSpec ranked'}):`,
+      compactText,
+    ]
+      .filter(Boolean)
+      .join('\n');
 
-    const stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.45);
+    const stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.4);
 
     const hiddenSet = new Set(Array.isArray(stage1.hiddenSlots) ? stage1.hiddenSlots : []);
 
-    // Strictly validate every single ID returned by Gemini against the real catalog + compatibility
+    // Strictly validate every single ID, enforce lockedItems, and run the deterministic Coherence Auditor!
     const sanitizedApproaches = (stage2.approaches || []).map((app) => {
       const cleanPicks = {};
       if (app.picks && typeof app.picks === 'object') {
@@ -1000,12 +1537,37 @@ Return JSON ONLY matching:
           };
         }
       }
+      // Enforce any user-locked slots verbatim
+      if (app.id !== 'iconic-tier' && lockedItems && typeof lockedItems === 'object') {
+        for (const [slot, rawId] of Object.entries(lockedItems)) {
+          if (hiddenSet.has(slot)) continue;
+          const lid = Number(rawId);
+          const item = catalogItemById.get(lid) || extraCuratedById.get(lid);
+          if (item && item.slot === slot) {
+            cleanPicks[slot] = {
+              id: lid,
+              rationale: 'Pinned by user as visual anchor.',
+            };
+          }
+        }
+      }
+
+      // Deterministic Coherence Auditor & Outlier Swapper
+      let colorAudit = typeof app.colorAudit === 'string' ? app.colorAudit.slice(0, 260) : undefined;
+      if (app.id !== 'iconic-tier' && Object.keys(cleanPicks).length > 0) {
+        const repairs = auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItems);
+        if (repairs.length > 0) {
+          const note = `Auto-repaired ${repairs.length} outlier(s): ${repairs.slice(0, 2).join('; ')}.`;
+          colorAudit = colorAudit ? `${colorAudit} ${note}`.slice(0, 340) : note;
+        }
+      }
+
       return {
         id: app.id,
         conceptName: typeof app.conceptName === 'string' ? app.conceptName.slice(0, 90) : '',
         aiCommentary: typeof app.aiCommentary === 'string' ? app.aiCommentary.slice(0, 500) : '',
         anchorSlots: Array.isArray(app.anchorSlots) ? app.anchorSlots.slice(0, 3) : undefined,
-        colorAudit: typeof app.colorAudit === 'string' ? app.colorAudit.slice(0, 260) : undefined,
+        colorAudit,
         picks: cleanPicks,
       };
     });
@@ -1013,6 +1575,10 @@ Return JSON ONLY matching:
     res.json({
       stage1,
       approaches: sanitizedApproaches,
+      meta: {
+        shortlistedCount: totalShortlisted,
+        semanticRetrievalUsed: Boolean(queryVec),
+      },
     });
   } catch (err) {
     console.error('[Forge Server] /api/ai/forge error:', err);

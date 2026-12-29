@@ -71,6 +71,7 @@ export function App() {
   const [hideHead, setHideHead] = useState(false);
   const [hideBack, setHideBack] = useState(false);
   const [hiddenSlots, setHiddenSlots] = useState<EquipSlot[]>([]);
+  const [lockedSlots, setLockedSlots] = useState<Partial<Record<EquipSlot, number>>>({});
   const [posture, setPosture] = useState<CharacterPosture>('upright');
   const [preferredViewMode, setPreferredViewMode] = useState<ViewerPreviewMode>('forged');
   const [viewModeNonce, setViewModeNonce] = useState(0);
@@ -81,6 +82,21 @@ export function App() {
     );
     if (slot === 'head') setHideHead((v) => !v);
     if (slot === 'back') setHideBack((v) => !v);
+  }, []);
+
+  const handleToggleLockSlot = useCallback((slot: EquipSlot, itemId: number) => {
+    setLockedSlots((prev) => {
+      if (prev[slot] === itemId) {
+        const next = { ...prev };
+        delete next[slot];
+        return next;
+      }
+      return { ...prev, [slot]: itemId };
+    });
+  }, []);
+
+  const handleClearLockedSlots = useCallback(() => {
+    setLockedSlots({});
   }, []);
 
   const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiKey());
@@ -585,6 +601,50 @@ export function App() {
             hideHead={hideHead}
             hideBack={hideBack}
             hiddenSlots={hiddenSlots}
+            lockedSlots={lockedSlots}
+            onToggleLockSlot={handleToggleLockSlot}
+            onClearLockedSlots={handleClearLockedSlots}
+            onRefineOutfit={async (instruction) => {
+              const activeKey = geminiKey;
+              setPreferredViewMode('forged');
+              setViewModeNonce((n) => n + 1);
+              if (!activeKey.trim() && !serverGeminiConfigured) {
+                // Offline fallback: append tweak to prompt and re-forge locally
+                const combined = `${forgeResult.parsed.rawPrompt}. ${instruction}`.trim();
+                await synthesizeAndMaybeEnhance(
+                  combined,
+                  undefined,
+                  characterAnchor.profile ?? null
+                );
+                return;
+              }
+              setIsEnhancingAi(true);
+              setStatusNotice(null);
+              try {
+                const refined = await enhanceWithGemini(forgeResult, activeKey, {
+                  lockedItems: lockedSlots,
+                  refinementInstruction: instruction,
+                });
+                setForgeResult(refined);
+                const aiHidden = refined.parsed.constraints.hiddenSlots ?? [];
+                if (aiHidden.length > 0) setHiddenSlots(aiHidden);
+                if (refined.parsed.constraints.hideHeadRequested || aiHidden.includes('head')) {
+                  setHideHead(true);
+                }
+                if (refined.parsed.constraints.hideBackRequested || aiHidden.includes('back')) {
+                  setHideBack(true);
+                }
+              } catch (err) {
+                setStatusNotice(
+                  `Refinement skipped (${
+                    err instanceof Error ? err.message : 'network error'
+                  }).`
+                );
+              } finally {
+                setIsEnhancingAi(false);
+              }
+            }}
+            isRefining={isEnhancingAi || isForging}
           />
         </div>
       </main>

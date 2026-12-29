@@ -2755,3 +2755,118 @@ body::after {
   margin: 3px 0 0;
   line-height: 1.4;
 }
+
+/* Conversational Refinement & Slot Pinning */
+.refine-bar {
+  margin-top: 0.9rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  background: rgba(15, 21, 34, 0.85);
+  border: 1px solid rgba(212, 168, 83, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.refine-bar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.refine-bar__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #f4d38c;
+  flex-wrap: wrap;
+}
+
+.refine-bar__pin-count {
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(212, 168, 83, 0.18);
+  border: 1px solid rgba(212, 168, 83, 0.45);
+  color: #fde68a;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.refine-bar__hint {
+  color: #94a3b8;
+  font-weight: 400;
+}
+
+.refine-bar__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #cbd5e1;
+  border-radius: 6px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.refine-bar__clear:hover {
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #fca5a5;
+}
+
+.refine-bar__controls {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.refine-bar__input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(8, 12, 20, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 8px;
+  padding: 0.45rem 0.7rem;
+  color: #f1f5f9;
+  font-size: 0.84rem;
+}
+
+.refine-bar__input:focus {
+  outline: none;
+  border-color: rgba(212, 168, 83, 0.65);
+}
+
+.refine-bar__submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.btn-lock-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.75);
+  color: #94a3b8;
+  font-size: 0.74rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-lock-slot:hover {
+  border-color: rgba(212, 168, 83, 0.5);
+  color: #f4d38c;
+}
+
+.btn-lock-slot--locked {
+  border-color: rgba(212, 168, 83, 0.75);
+  background: rgba(212, 168, 83, 0.18);
+  color: #fde68a;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -10,8 +10,13 @@ import {
   ExternalLink,
   History,
   Info,
+  Loader2,
+  Lock,
   ShieldCheck,
   Sparkles,
+  Unlock,
+  Wand2,
+  X,
 } from 'lucide-react';
 import { getItemById } from '../data/itemCatalog';
 import { EXPANSION_META, SLOT_ORDER } from '../data/wowMetadata';
@@ -37,6 +42,11 @@ interface OutfitInspectorProps {
   hideHead: boolean;
   hideBack: boolean;
   hiddenSlots: EquipSlot[];
+  lockedSlots: Partial<Record<EquipSlot, number>>;
+  onToggleLockSlot: (slot: EquipSlot, itemId: number) => void;
+  onClearLockedSlots: () => void;
+  onRefineOutfit: (instruction: string) => void;
+  isRefining: boolean;
 }
 
 function AvailabilityBadge({ category }: { category: AvailabilityCategory }) {
@@ -148,13 +158,28 @@ export function OutfitInspector({
   hideHead,
   hideBack,
   hiddenSlots,
+  lockedSlots,
+  onToggleLockSlot,
+  onClearLockedSlots,
+  onRefineOutfit,
+  isRefining,
 }: OutfitInspectorProps) {
   const [pickerSlot, setPickerSlot] = useState<{
     slot: EquipSlot;
     label: string;
     currentItemId: number;
   } | null>(null);
+  const [refineText, setRefineText] = useState('');
   const constraintBadges = buildConstraintBadges(constraints);
+  const lockedCount = Object.keys(lockedSlots).length;
+
+  const handleRefineSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const cleaned = refineText.trim();
+    if (!cleaned && lockedCount === 0) return;
+    onRefineOutfit(cleaned || 'Rebuild all unlocked slots to match my pinned anchor pieces.');
+    setRefineText('');
+  };
 
   // Refresh Wowhead hover tooltips whenever outfit items change
   useEffect(() => {
@@ -245,6 +270,54 @@ export function OutfitInspector({
             </div>
           </div>
         )}
+
+        {/* Conversational Refinement & Pinned-Slot Anchor Bar */}
+        <form className="refine-bar" onSubmit={handleRefineSubmit}>
+          <div className="refine-bar__head">
+            <span className="refine-bar__label">
+              <Wand2 size={13} />
+              <strong>Refine Outfit</strong>
+              {lockedCount > 0 ? (
+                <span className="refine-bar__pin-count">
+                  {lockedCount} slot{lockedCount > 1 ? 's' : ''} pinned as anchor
+                </span>
+              ) : (
+                <span className="refine-bar__hint">
+                  Pin any piece below to keep it, then tweak the rest
+                </span>
+              )}
+            </span>
+            {lockedCount > 0 && (
+              <button
+                type="button"
+                className="refine-bar__clear"
+                onClick={onClearLockedSlots}
+                title="Unpin all locked slots"
+              >
+                <X size={12} />
+                Clear Pins
+              </button>
+            )}
+          </div>
+          <div className="refine-bar__controls">
+            <input
+              type="text"
+              className="refine-bar__input"
+              value={refineText}
+              onChange={(e) => setRefineText(e.target.value)}
+              placeholder='e.g. "make the boots darker", "smaller shoulders", "swap weapon to a polearm"…'
+              disabled={isRefining}
+            />
+            <button
+              type="submit"
+              className="btn-secondary refine-bar__submit"
+              disabled={isRefining || (!refineText.trim() && lockedCount === 0)}
+            >
+              {isRefining ? <Loader2 size={13} className="spin-icon" /> : <Wand2 size={13} />}
+              <span>{isRefining ? 'Refining…' : 'Refine'}</span>
+            </button>
+          </div>
+        </form>
       </div>
 
       {/* Slot-by-Slot Item Ledger */}
@@ -427,6 +500,25 @@ export function OutfitInspector({
                       />
                     </div>
                   </div>
+
+                  <button
+                    type="button"
+                    className={`btn-lock-slot ${
+                      lockedSlots[meta.slot] === item.id ? 'btn-lock-slot--locked' : ''
+                    }`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleLockSlot(meta.slot, item.id);
+                    }}
+                    title={
+                      lockedSlots[meta.slot] === item.id
+                        ? 'Unpin this slot so Refine can change it'
+                        : 'Pin this piece as a visual anchor when refining'
+                    }
+                  >
+                    {lockedSlots[meta.slot] === item.id ? <Lock size={12} /> : <Unlock size={12} />}
+                    <span>{lockedSlots[meta.slot] === item.id ? 'Pinned' : 'Pin'}</span>
+                  </button>
 
                   <button
                     type="button"

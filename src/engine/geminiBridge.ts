@@ -47,7 +47,11 @@ interface AiForgeApiResponse {
  */
 export async function enhanceWithGemini(
   result: ForgeResult,
-  apiKey: string
+  apiKey: string,
+  options?: {
+    lockedItems?: Partial<Record<import('../types/transmog').EquipSlot, number>>;
+    refinementInstruction?: string;
+  }
 ): Promise<ForgeResult> {
   const caps = await getBackendCapabilities();
   const trimmedKey = apiKey.trim();
@@ -79,7 +83,7 @@ export async function enhanceWithGemini(
       })),
     }));
 
-  // Path A: Full-Stack Express Backend Two-Stage RAG Director (searches full 6,291 DB2 catalog!)
+  // Path A: Full-Stack Express Backend Two-Stage Hybrid Semantic + RichVisualSpec Director
   if (caps.ok) {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -107,6 +111,8 @@ export async function enhanceWithGemini(
         },
         clientCandidatesBySlot,
         approachesSummary,
+        lockedItems: options?.lockedItems,
+        refinementInstruction: options?.refinementInstruction,
       }),
     });
 
@@ -168,12 +174,13 @@ Return JSON ONLY matching:
 }`;
 
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(
-      trimmedKey
-    )}`,
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': trimmedKey,
+      },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemInstruction }] },
         contents: [

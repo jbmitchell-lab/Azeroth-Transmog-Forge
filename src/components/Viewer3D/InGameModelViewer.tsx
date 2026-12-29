@@ -197,10 +197,13 @@ export function InGameModelViewer({
         const dbItem = getItemById(eq.itemId);
         const displayId = eq.displayId ?? dbItem?.displayId;
         if (!displayId) continue;
-        const invType =
+        let invType =
           eq.inventoryType ??
           dbItem?.inventoryType ??
           (slot === 'chest' && dbItem?.visual.isRobe ? 20 : FALLBACK_INV_BY_SLOT[slot]);
+        if (slot === 'offHand' && (invType === 13 || invType === 21)) {
+          invType = 22;
+        }
         pairs.push([invType, displayId]);
       }
       return pairs;
@@ -211,9 +214,12 @@ export function InGameModelViewer({
       const entry = slots[slot];
       if (!entry?.item?.displayId) continue;
 
-      const invType =
+      let invType =
         entry.item.inventoryType ??
         (slot === 'chest' && entry.item.visual.isRobe ? 20 : FALLBACK_INV_BY_SLOT[slot]);
+      if (slot === 'offHand' && (invType === 13 || invType === 21)) {
+        invType = 22;
+      }
       pairs.push([invType, entry.item.displayId]);
     }
     return pairs;
