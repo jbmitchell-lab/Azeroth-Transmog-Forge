@@ -1473,21 +1473,45 @@ export function applyAiCuratedResult(
 
       for (const slot of VISIBLE_SLOTS) {
         const pick = match.picks[slot];
-        if (!pick || typeof pick.id !== 'number') continue;
-        const verifiedItem = getItemById(pick.id);
-        if (!verifiedItem || verifiedItem.slot !== slot) continue;
-        if (!isItemCompatible(verifiedItem, nextParsed)) continue;
+        if (pick && typeof pick.id === 'number') {
+          const verifiedItem = getItemById(pick.id);
+          if (verifiedItem && verifiedItem.slot === slot && isItemCompatible(verifiedItem, nextParsed)) {
+            updatedSlots[slot] = {
+              slot,
+              item: verifiedItem,
+              isAnchorPiece: anchorSlotSet.has(slot) || app.slots[slot]?.isAnchorPiece,
+              rationale:
+                pick.rationale && pick.rationale.trim()
+                  ? pick.rationale.trim()
+                  : `Curated by Gemini Art Director from ${verifiedItem.source.sourceLabel} (${verifiedItem.fidelityScore}/100 fidelity).`,
+              alternatives: buildAlternativesList(slot, verifiedItem, nextParsed, aiAnchorPalette),
+            };
+            continue;
+          }
+        }
 
-        updatedSlots[slot] = {
-          slot,
-          item: verifiedItem,
-          isAnchorPiece: anchorSlotSet.has(slot) || app.slots[slot]?.isAnchorPiece,
-          rationale:
-            pick.rationale && pick.rationale.trim()
-              ? pick.rationale.trim()
-              : `Curated by Gemini Art Director from ${verifiedItem.source.sourceLabel} (${verifiedItem.fidelityScore}/100 fidelity).`,
-          alternatives: buildAlternativesList(slot, verifiedItem, nextParsed, aiAnchorPalette),
-        };
+        // Never leave a stale, unrelated pre-AI local piece in a visible slot if AI omitted it
+        if (
+          slot !== 'shirt' &&
+          slot !== 'tabard' &&
+          !(mergedConstraints.hiddenSlots ?? []).includes(slot) &&
+          aiAnchorPalette
+        ) {
+          const reharmonized = getSlotCandidates(slot, nextParsed).sort(
+            (a, b) =>
+              scoreItem(b, nextParsed, { anchorPalette: aiAnchorPalette }) -
+              scoreItem(a, nextParsed, { anchorPalette: aiAnchorPalette })
+          )[0];
+          if (reharmonized) {
+            updatedSlots[slot] = {
+              slot,
+              item: reharmonized,
+              isAnchorPiece: false,
+              rationale: `Anchor-harmonized ${slot} matching ${aiAnchorPalette.metalFinish || aiAnchorPalette.family || 'outfit palette'}.`,
+              alternatives: buildAlternativesList(slot, reharmonized, nextParsed, aiAnchorPalette),
+            };
+          }
+        }
       }
       // If Gemini picked a 2H weapon in mainHand, drop offHand cleanly
       if (updatedSlots.mainHand && isTwoHandedWeapon(updatedSlots.mainHand.item)) {

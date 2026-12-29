@@ -1330,64 +1330,178 @@ function shortlistCatalogForBrief(eligibleItems, stage1, context, queryVec, sema
   };
 }
 
-function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItems) {
+const NEUTRAL_FAMILIES = new Set(['obsidian', 'steel', 'silver', 'bronze', 'charcoal', 'black', 'white', 'grey', 'gray']);
+
+function isTwoHandedServerItem(item) {
+  if (!item) return false;
+  if (item.inventoryType === 17 || item.inventoryType === 15 || item.inventoryType === 26) return true;
+  const sub = String(item.weaponSubtype || '').toLowerCase();
+  return ['2h-axe', '2h-mace', '2h-sword', 'polearm', 'staff', 'bow', 'gun', 'crossbow'].includes(sub);
+}
+
+function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItems, hiddenSet, context) {
   const lockedBySlot = lockedItems && typeof lockedItems === 'object' ? lockedItems : {};
   const brief = stage1.artDirectionBrief || {};
   const repairs = [];
 
-  // Determine anchor metal warmth & tone from locked items first, else chest/shoulder/head
+  // 1. Determine the outfit's Anchor Visual Fingerprint from locked items first, else chest/shoulder/head/legs
   const anchorOrder = [...Object.keys(lockedBySlot), 'chest', 'shoulder', 'head', 'legs', 'mainHand'];
   let anchorMetalWarmth = METAL_WARMTH_MAP[normalizeMetalFamily(brief.metalTrim)] || 'neutral';
+  let anchorColorTemp = String(stage1.targetColorTemperature || '').toLowerCase();
+  let anchorSat = String(stage1.targetSaturation || '').toLowerCase();
+  const allowedChromaticFamilies = new Set();
+
+  // Seed allowed chromatic families from explicit user color keywords + brief baseColor/accentGlow
+  const colorHints = [
+    ...(Array.isArray(stage1.colorKeywords) ? stage1.colorKeywords : []),
+    brief.baseColor || '',
+    brief.accentGlow && brief.accentGlow !== 'none' ? brief.accentGlow : '',
+  ]
+    .join(' ')
+    .toLowerCase();
+  const COLOR_MAP_LIST = [
+    ['crimson', /\b(crimson|red|scarlet|maroon|burgundy|ruby|blood)\b/],
+    ['flame', /\b(orange|ember|flame|amber|fiery)\b/],
+    ['gold', /\b(gold|golden|yellow|gilded)\b/],
+    ['emerald', /\b(green|emerald|fel|jade|olive|moss|forest)\b/],
+    ['teal', /\b(teal|cyan|turquoise|aqua)\b/],
+    ['cobalt', /\b(blue|cobalt|navy|sapphire|azure|frost|ice)\b/],
+    ['violet', /\b(purple|violet|magenta|amethyst|void|pink)\b/],
+  ];
+  for (const [fam, rx] of COLOR_MAP_LIST) {
+    if (rx.test(colorHints)) allowedChromaticFamilies.add(fam);
+  }
+
   for (const slot of anchorOrder) {
     const id = Number(lockedBySlot[slot] || cleanPicks[slot]?.id || 0);
     if (!id) continue;
     const it = catalogItemById.get(id);
-    const mf = normalizeMetalFamily(it?.richVisual?.metalFinish || it?.visual?.metalTrim);
-    const w = METAL_WARMTH_MAP[mf];
-    if (w && w !== 'neutral') {
-      anchorMetalWarmth = w;
-      break;
+    if (!it) continue;
+    const rv = it.richVisual || {};
+    const v = it.visual || {};
+    const fam = String(v.colorFamily || '').toLowerCase();
+    if (fam && !NEUTRAL_FAMILIES.has(fam) && allowedChromaticFamilies.size < 2) {
+      allowedChromaticFamilies.add(fam);
+    }
+    if (anchorMetalWarmth === 'neutral') {
+      const mf = normalizeMetalFamily(rv.metalFinish || v.metalTrim);
+      const w = METAL_WARMTH_MAP[mf];
+      if (w && w !== 'neutral') anchorMetalWarmth = w;
+    }
+    if (!anchorColorTemp || anchorColorTemp === 'neutral' || anchorColorTemp === 'mixed') {
+      if (rv.colorTemperature && rv.colorTemperature !== 'neutral' && rv.colorTemperature !== 'mixed') {
+        anchorColorTemp = rv.colorTemperature;
+      }
+    }
+    if (!anchorSat && rv.saturation) {
+      anchorSat = rv.saturation;
     }
   }
 
   const wantsSubdued =
     Boolean(stage1.preferMinimalGlow) ||
     stage1.glowLevel === 'none' ||
-    String(stage1.targetSaturation || '').toLowerCase() === 'muted';
+    anchorSat === 'muted';
   const targetTone = String(stage1.targetTone || '').toLowerCase();
-  const forbidWhimsical = !targetTone.includes('whimsical') && !targetTone.includes('novelty') && !targetTone.includes('silly');
+  const forbidWhimsical =
+    !targetTone.includes('whimsical') && !targetTone.includes('novelty') && !targetTone.includes('silly');
 
-  const isClashing = (item) => {
+  const checkClashReason = (item) => {
     const rv = item?.richVisual;
+    const v = item?.visual || {};
     if (!rv) return null;
+
     if (forbidWhimsical && String(rv.tone || '').toLowerCase().includes('whimsical')) {
       return 'whimsical tone clash';
     }
     if (wantsSubdued && rv.glow?.level === 'heavy') {
-      return 'heavy glow on subdued brief';
+      return 'heavy glow on subdued outfit';
     }
-    const mf = normalizeMetalFamily(rv.metalFinish);
+    if (anchorSat === 'muted' && rv.saturation === 'vivid') {
+      return 'vivid saturation on muted outfit';
+    }
+    const mf = normalizeMetalFamily(rv.metalFinish || v.metalTrim);
     const w = METAL_WARMTH_MAP[mf] || 'neutral';
     if (anchorMetalWarmth !== 'neutral' && w !== 'neutral' && w !== anchorMetalWarmth) {
-      return `${mf} (${w}) clashes with ${anchorMetalWarmth} metal anchor`;
+      return `${mf} (${w}) clashes with ${anchorMetalWarmth} metal`;
+    }
+    if (
+      (anchorColorTemp === 'warm' && rv.colorTemperature === 'cool') ||
+      (anchorColorTemp === 'cool' && rv.colorTemperature === 'warm')
+    ) {
+      return `${rv.colorTemperature} tone clashes with ${anchorColorTemp} palette`;
+    }
+    const fam = String(v.colorFamily || '').toLowerCase();
+    if (
+      fam &&
+      !NEUTRAL_FAMILIES.has(fam) &&
+      allowedChromaticFamilies.size > 0 &&
+      !allowedChromaticFamilies.has(fam)
+    ) {
+      return `${fam} color clashes with ${Array.from(allowedChromaticFamilies).join('/')} palette`;
     }
     return null;
   };
 
+  // Score how cohesively a candidate fits the Anchor Visual Fingerprint
+  const cohesionFitScore = (item) => {
+    const rv = item?.richVisual || {};
+    const v = item?.visual || {};
+    let s = 0;
+    const fam = String(v.colorFamily || '').toLowerCase();
+    if (fam && allowedChromaticFamilies.has(fam)) s += 26;
+    else if (fam && NEUTRAL_FAMILIES.has(fam)) s += 14;
+    const mf = normalizeMetalFamily(rv.metalFinish || v.metalTrim);
+    const w = METAL_WARMTH_MAP[mf] || 'neutral';
+    if (anchorMetalWarmth !== 'neutral' && w === anchorMetalWarmth) s += 16;
+    if (anchorColorTemp && rv.colorTemperature === anchorColorTemp) s += 12;
+    if (anchorSat && rv.saturation === anchorSat) s += 10;
+    if (wantsSubdued && (rv.glow?.level || 'none') === 'none') s += 10;
+    return s;
+  };
+
+  const pickBestCoherent = (slot, excludeId = 0) => {
+    const candidates = (shortlistBySlot[slot] || []).filter((c) => c.id !== excludeId);
+    const clean = candidates.filter((c) => !checkClashReason(c));
+    const pool = clean.length > 0 ? clean : candidates;
+    if (pool.length === 0) return null;
+    return [...pool].sort((a, b) => cohesionFitScore(b) - cohesionFitScore(a))[0];
+  };
+
+  // 2. Fill any required visible slots that Stage 2 omitted so the frontend NEVER falls back to stale pre-AI picks!
+  const REQUIRED_VISIBLE_SLOTS = ['head', 'shoulder', 'back', 'chest', 'wrist', 'hands', 'waist', 'legs', 'feet', 'mainHand'];
+  const mainHandItem = cleanPicks.mainHand ? catalogItemById.get(cleanPicks.mainHand.id) : null;
+  const needsOffHand =
+    context?.weaponMode !== '2h' &&
+    context?.weaponMode !== 'ranged' &&
+    (!mainHandItem || !isTwoHandedServerItem(mainHandItem));
+  const slotsToEnsure = needsOffHand ? [...REQUIRED_VISIBLE_SLOTS, 'offHand'] : REQUIRED_VISIBLE_SLOTS;
+
+  for (const slot of slotsToEnsure) {
+    if (hiddenSet.has(slot) || cleanPicks[slot]) continue;
+    const filled = pickBestCoherent(slot);
+    if (filled) {
+      cleanPicks[slot] = {
+        id: filled.id,
+        rationale: `Anchor-matched ${slot}: ${filled.richVisual?.visualSummary || filled.name}`.slice(0, 240),
+      };
+    }
+  }
+
+  // 3. Audit every unlocked slot against the Anchor Visual Fingerprint and auto-swap any clashing outlier!
   for (const [slot, pick] of Object.entries(cleanPicks)) {
-    if (lockedBySlot[slot]) continue; // Never override user-locked slots
+    if (lockedBySlot[slot]) continue;
     const current = catalogItemById.get(pick.id);
-    const reason = isClashing(current);
+    const reason = checkClashReason(current);
     if (!reason) continue;
 
-    const candidates = shortlistBySlot[slot] || [];
-    const replacement = candidates.find((cand) => cand.id !== pick.id && !isClashing(cand));
+    const replacement = pickBestCoherent(slot, pick.id);
     if (replacement) {
       cleanPicks[slot] = {
         id: replacement.id,
         rationale: `Auto-harmonized (${reason}): ${replacement.richVisual?.visualSummary || replacement.name}`.slice(0, 240),
       };
-      repairs.push(`${slot} swapped to ${replacement.name} (${reason})`);
+      repairs.push(`${slot} -> ${replacement.name} (${reason})`);
     }
   }
 
@@ -1649,10 +1763,17 @@ Return JSON ONLY matching:
         }
       }
 
-      // Deterministic Coherence Auditor & Outlier Swapper
+      // Deterministic Full-Spectrum Coherence Auditor, Anchor-Filler & Outlier Swapper
       let colorAudit = typeof app.colorAudit === 'string' ? app.colorAudit.slice(0, 260) : undefined;
       if (Object.keys(cleanPicks).length > 0) {
-        const repairs = auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItems);
+        const repairs = auditAndRepairCoherence(
+          cleanPicks,
+          shortlistBySlot,
+          stage1,
+          lockedItems,
+          hiddenSet,
+          context
+        );
         if (repairs.length > 0) {
           const note = `Auto-repaired ${repairs.length} outlier(s): ${repairs.slice(0, 2).join('; ')}.`;
           colorAudit = colorAudit ? `${colorAudit} ${note}`.slice(0, 340) : note;
