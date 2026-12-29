@@ -11,7 +11,8 @@
     "start": "NODE_ENV=production node server/index.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
-    "sync:db2": "python3 scripts/sync-db2.py"
+    "sync:db2": "python3 scripts/sync-db2.py",
+    "eval": "node scripts/eval-forge.mjs"
   },
   "dependencies": {
     "express": "^5.3.0",
