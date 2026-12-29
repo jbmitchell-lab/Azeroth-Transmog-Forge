@@ -1302,6 +1302,111 @@ function getFeedbackBoost(itemId, queryTokens) {
   return Math.max(-8, Math.min(16, sum * 1.4));
 }
 
+const BLACK_DOM_RX = /\b(black|jet|charcoal|ebony|obsidian|onyx|pitch|soot|dark\s+grey|dark\s+gray|gunmetal)\b/i;
+const BRIGHT_OR_COLOR_DOM_RX =
+  /\b(red|crimson|scarlet|maroon|burgundy|blue|cobalt|navy|azure|teal|cyan|turquoise|green|emerald|fel|jade|olive|purple|violet|magenta|pink|gold|golden|yellow|orange|amber|flame|white|ivory|cream|silver|beige|tan|brown|rust|copper|bronze)\b/i;
+
+const EXPLICIT_COLOR_REGEXES = [
+  ['obsidian', /\b(black|jet[\s-]?black|pitch[\s-]?black|ebony|obsidian|charcoal|onyx)\b/i],
+  ['crimson', /\b(crimson|red|scarlet|maroon|burgundy|ruby|blood[\s-]?red)\b/i],
+  ['flame', /\b(orange|ember|flame|amber|fiery)\b/i],
+  ['gold', /\b(gold|golden|yellow|gilded)\b/i],
+  ['bronze', /\b(brown|bronze|copper|leather[\s-]?brown|tan|chestnut)\b/i],
+  ['emerald', /\b(green|emerald|fel|jade|olive|moss)\b/i],
+  ['teal', /\b(teal|cyan|turquoise|aqua)\b/i],
+  ['cobalt', /\b(blue|cobalt|navy|sapphire|azure|royal[\s-]?blue)\b/i],
+  ['violet', /\b(purple|violet|magenta|amethyst|lavender)\b/i],
+  ['silver', /\b(white|ivory|snow|pearl|silver|platinum)\b/i],
+];
+
+function extractExplicitVisualRequests(promptText = '', refinementText = '', stage1 = {}) {
+  const refStr = String(refinementText || '');
+  const promptStr = String(promptText || '');
+  const combined = `${promptStr} ${refStr}`.trim();
+  const brief = stage1?.artDirectionBrief || {};
+
+  // If refinement explicitly names colors (e.g. "Use black. none of the pieces are actually black."),
+  // prioritize refinement colors so they override earlier non-black drift.
+  const refColors = new Set();
+  for (const [fam, rx] of EXPLICIT_COLOR_REGEXES) {
+    if (rx.test(refStr)) refColors.add(fam);
+  }
+  const promptColors = new Set();
+  for (const [fam, rx] of EXPLICIT_COLOR_REGEXES) {
+    if (rx.test(promptStr)) promptColors.add(fam);
+  }
+  const stage1ColorText = [
+    ...(Array.isArray(stage1?.colorKeywords) ? stage1.colorKeywords : []),
+    brief.baseColor || '',
+  ].join(' ');
+  const stage1Colors = new Set();
+  for (const [fam, rx] of EXPLICIT_COLOR_REGEXES) {
+    if (rx.test(stage1ColorText)) stage1Colors.add(fam);
+  }
+
+  const requestedColors =
+    refColors.size > 0
+      ? refColors
+      : promptColors.size > 0
+        ? promptColors
+        : stage1Colors;
+
+  const wantsTrueBlack =
+    requestedColors.has('obsidian') ||
+    /\b(black|jet[\s-]?black|pitch[\s-]?black|all[\s-]?black|ebony|obsidian)\b/i.test(refStr || promptStr);
+
+  const forbidPlate =
+    /\b(zero|no|without|avoid|not)\s+(heavy\s+|bulky\s+)?plate\b/i.test(combined);
+  const forbidBulky =
+    /\b(zero|no|not|without|avoid)\s+(anything\s+)?bulky\b|\bnot\s+bulky\b|\bsleek\b|\bminimal\b|\bsimple\b/i.test(
+      combined
+    );
+
+  return {
+    requestedColors,
+    wantsTrueBlack,
+    forbidPlate,
+    forbidBulky,
+  };
+}
+
+function getItemBlackMetrics(item) {
+  const v = item?.visual || {};
+  const rv = item?.richVisual || {};
+  const pal = getItemPalette(item);
+  const primaryLab =
+    Array.isArray(pal) && pal.length > 0 && pal[0].length >= 3
+      ? pal[0]
+      : Array.isArray(v.lab3d) && v.lab3d.length === 3
+        ? v.lab3d
+        : null;
+  const L = primaryLab ? primaryLab[0] : null;
+  const chroma = primaryLab ? Math.hypot(primaryLab[1], primaryLab[2]) : null;
+  const domArr = Array.isArray(rv.dominantColors) ? rv.dominantColors : [];
+  const dom0 = String(domArr[0] || '').toLowerCase();
+  const domAll = domArr.join(' ').toLowerCase();
+  const fam = String(v.colorFamily || '').toLowerCase();
+  const primaryReadsBlack = BLACK_DOM_RX.test(dom0);
+  const anyReadsBlack = BLACK_DOM_RX.test(domAll);
+  const primaryReadsOtherColor = !primaryReadsBlack && BRIGHT_OR_COLOR_DOM_RX.test(dom0);
+  const isTrueBlackLab = L !== null && chroma !== null && L <= 22 && chroma <= 9.5;
+  const isDarkCharcoalLab = L !== null && chroma !== null && L <= 28 && chroma <= 11.5;
+  const isVisuallyBlack =
+    (isTrueBlackLab && !primaryReadsOtherColor) ||
+    (primaryReadsBlack && (L === null || L <= 30) && (chroma === null || chroma <= 12));
+  return {
+    L,
+    chroma,
+    fam,
+    primaryReadsBlack,
+    anyReadsBlack,
+    primaryReadsOtherColor,
+    isTrueBlackLab,
+    isDarkCharcoalLab,
+    isVisuallyBlack,
+  };
+}
+
 function scoreItemForBrief(
   item,
   stage1,
@@ -1310,11 +1415,13 @@ function scoreItemForBrief(
   anchorMetal,
   anchorTemp,
   anchorLab = null,
-  anchorPalettes = null
+  anchorPalettes = null,
+  visualReqs = null
 ) {
   const rv = item.richVisual || {};
   const v = item.visual || {};
   const brief = stage1.artDirectionBrief || {};
+  const reqs = visualReqs || extractExplicitVisualRequests('', '', stage1);
   let score = 0;
 
   // 1. Hybrid semantic retrieval: Gemini 256-dim embedding similarity + IDF-weighted RichVisualSpec match
@@ -1348,6 +1455,48 @@ function scoreItemForBrief(
       if (dE <= 20) score += 18;
       else if (dE <= 32) score += 9;
       else if (dE > 50) score -= 14;
+    }
+  }
+
+  // 1c. Hard perceptual color enforcement for explicit user color requests (especially TRUE BLACK!)
+  const isWeaponSlot = item.slot === 'mainHand' || item.slot === 'offHand';
+  if (reqs.wantsTrueBlack) {
+    const bm = getItemBlackMetrics(item);
+    const weightScale = isWeaponSlot ? 0.55 : 1.0;
+    if (bm.L !== null && bm.chroma !== null) {
+      if (bm.L <= 18 && bm.chroma <= 8.5) score += Math.round(62 * weightScale);
+      else if (bm.L <= 25 && bm.chroma <= 10.5) score += Math.round(34 * weightScale);
+      else if (bm.L > 38 || bm.chroma > 14) score -= Math.round(80 * weightScale);
+      else if (bm.L > 30 || bm.chroma > 11.5) score -= Math.round(42 * weightScale);
+    }
+    if (bm.primaryReadsBlack) {
+      score += Math.round(48 * weightScale);
+    } else if (bm.anyReadsBlack) {
+      score += Math.round(14 * weightScale);
+    } else if (bm.primaryReadsOtherColor) {
+      score -= Math.round(56 * weightScale);
+    }
+    if (bm.fam === 'obsidian') {
+      score += Math.round(26 * weightScale);
+    } else if (bm.fam && !NEUTRAL_FAMILIES.has(bm.fam) && !reqs.requestedColors.has(bm.fam)) {
+      score -= Math.round(62 * weightScale);
+    }
+  } else if (reqs.requestedColors.size > 0) {
+    const fam = String(v.colorFamily || '').toLowerCase();
+    const dom0 = String((Array.isArray(rv.dominantColors) ? rv.dominantColors[0] : '') || '').toLowerCase();
+    let matchedExplicit = fam && reqs.requestedColors.has(fam);
+    if (!matchedExplicit && dom0) {
+      for (const [cf, rx] of EXPLICIT_COLOR_REGEXES) {
+        if (reqs.requestedColors.has(cf) && rx.test(dom0)) {
+          matchedExplicit = true;
+          break;
+        }
+      }
+    }
+    if (matchedExplicit) {
+      score += isWeaponSlot ? 24 : 44;
+    } else if (fam && !NEUTRAL_FAMILIES.has(fam)) {
+      score -= isWeaponSlot ? 28 : 52;
     }
   }
 
@@ -1469,7 +1618,7 @@ function scoreItemForBrief(
     if (token.length >= 3 && haystack.includes(token)) score += 10;
   }
 
-  // 6. Hard constraints (robes, bulk, obtainability, weapon subtypes)
+  // 6. Hard constraints (robes, zero-plate, non-bulky across all slots, obtainability, weapon subtypes)
   if (stage1.avoidRobeOrKilt && (v.isRobe || item.inventoryType === 20 || /\b(robe|kilt|skirt)\b/i.test(rv.coverage || ''))) {
     score -= 80;
   }
@@ -1479,13 +1628,28 @@ function scoreItemForBrief(
   if (stage1.obtainableOnly && item.source?.category === 'legacy') {
     score -= 45;
   }
+  if (!isWeaponSlot) {
+    const weightStr = String(rv.readsAsWeight || '').toLowerCase();
+    const bulk = String(rv.bulkiness || v.bulkiness || '').toLowerCase();
+    if (reqs.forbidPlate) {
+      if (weightStr.includes('plate')) score -= 95;
+      else if (weightStr.includes('cloth') || weightStr.includes('leather') || weightStr.includes('fabric')) {
+        score += 28;
+      }
+    }
+    if (reqs.forbidBulky) {
+      if (bulk === 'bulky' || bulk === 'oversized') score -= 55;
+      else if (bulk === 'minimal') score += 22;
+      if (String(rv.ornateness || '').toLowerCase().includes('plain')) score += 16;
+    }
+  }
   if (item.slot === 'shoulder' && stage1.shoulderBulk) {
     const bulk = (rv.bulkiness || v.bulkiness || '').toLowerCase();
     if (stage1.shoulderBulk === 'minimal' && (bulk === 'minimal' || bulk === 'moderate')) score += 16;
     if (stage1.shoulderBulk === 'minimal' && (bulk === 'bulky' || bulk === 'oversized')) score -= 24;
     if (stage1.shoulderBulk === 'bulky' && (bulk === 'bulky' || bulk === 'oversized')) score += 14;
   }
-  if (item.slot === 'mainHand' || item.slot === 'offHand') {
+  if (isWeaponSlot) {
     const sub = String(item.weaponSubtype || '').toLowerCase();
     const prefWpn = Array.isArray(stage1.preferredWeaponSubtypes) ? stage1.preferredWeaponSubtypes : [];
     const avoidWpn = Array.isArray(stage1.avoidWeaponSubtypes) ? stage1.avoidWeaponSubtypes : [];
@@ -1512,7 +1676,16 @@ function scoreItemForBrief(
   return score;
 }
 
-function shortlistCatalogForBrief(eligibleItems, stage1, context, queryVec, semanticQueryText, lockedItems, extraCuratedById) {
+function shortlistCatalogForBrief(
+  eligibleItems,
+  stage1,
+  context,
+  queryVec,
+  semanticQueryText,
+  lockedItems,
+  extraCuratedById,
+  visualReqs = null
+) {
   const queryTokens = Array.from(new Set(tokenizeRichText(semanticQueryText)));
   const lockedBySlot = lockedItems && typeof lockedItems === 'object' ? lockedItems : {};
   let anchorMetal = null;
@@ -1554,7 +1727,8 @@ function shortlistCatalogForBrief(eligibleItems, stage1, context, queryVec, sema
         anchorMetal,
         anchorTemp,
         anchorLab,
-        lockedPalettes
+        lockedPalettes,
+        visualReqs
       ),
     });
     bySlot.set(item.slot, list);
@@ -1610,7 +1784,15 @@ function classifyVisualWeightTier(readsAsWeight) {
 
 const ARMOR_WEIGHT_CHECK_SLOTS = new Set(['chest', 'legs', 'feet', 'hands', 'waist', 'shoulder', 'wrist']);
 
-function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItems, hiddenSet, context) {
+function auditAndRepairCoherence(
+  cleanPicks,
+  shortlistBySlot,
+  stage1,
+  lockedItems,
+  hiddenSet,
+  context,
+  visualReqs = null
+) {
   const lockedBySlot = lockedItems && typeof lockedItems === 'object' ? lockedItems : {};
   const brief = stage1.artDirectionBrief || {};
   const repairs = [];
@@ -1708,6 +1890,23 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
 
     if (forbidWhimsical && String(rv.tone || '').toLowerCase().includes('whimsical')) {
       return 'whimsical tone clash';
+    }
+    if (visualReqs?.wantsTrueBlack && slot !== 'mainHand' && slot !== 'offHand') {
+      const bm = getItemBlackMetrics(item);
+      if (!bm.isVisuallyBlack) {
+        return 'not black (player requested black gear)';
+      }
+    }
+    if (visualReqs?.forbidPlate && ARMOR_WEIGHT_CHECK_SLOTS.has(slot)) {
+      if (String(rv.readsAsWeight || '').toLowerCase().includes('plate')) {
+        return 'heavy plate armor (player requested zero plate)';
+      }
+    }
+    if (visualReqs?.forbidBulky && ARMOR_WEIGHT_CHECK_SLOTS.has(slot)) {
+      const bulk = String(rv.bulkiness || v.bulkiness || '').toLowerCase();
+      if (bulk === 'bulky' || bulk === 'oversized') {
+        return 'bulky silhouette (player requested non-bulky)';
+      }
     }
     if (wantsSubdued && rv.glow?.level === 'heavy') {
       return 'heavy glow on subdued outfit';
@@ -1979,6 +2178,7 @@ Return JSON ONLY with this exact schema:
       ? context.armorType
       : 'Mail';
     const eligibleItems = eligibleItemsByArmorType[armorKey] || [];
+    const visualReqs = extractExplicitVisualRequests(prompt, refinementInstruction, stage1);
     const { shortlistBySlot, compactText, totalShortlisted } = shortlistCatalogForBrief(
       eligibleItems,
       stage1,
@@ -1986,7 +2186,8 @@ Return JSON ONLY with this exact schema:
       queryVec,
       semanticQueryText,
       lockedItems,
-      extraCuratedById
+      extraCuratedById,
+      visualReqs
     );
 
     const stage2System = `You are the Master Transmog Art Director for Azeroth Lost & Found (World of Warcraft).
@@ -2046,9 +2247,27 @@ Return JSON ONLY matching:
   ]
 }`;
 
+    const hardDirectiveLines = [];
+    if (visualReqs.wantsTrueBlack) {
+      hardDirectiveLines.push(
+        'HARD COLOR DIRECTIVE: The player explicitly requested BLACK gear. Pick items whose actual 3D colors are genuinely BLACK / JET / CHARCOAL / OBSIDIAN (NOT brown, tan, blue, red, silver, or purple).'
+      );
+    }
+    if (visualReqs.forbidPlate) {
+      hardDirectiveLines.push(
+        'HARD MATERIAL DIRECTIVE: ZERO heavy plate armor. Only pick items that visually read as cloth, leather, or sleek non-plate fabric.'
+      );
+    }
+    if (visualReqs.forbidBulky) {
+      hardDirectiveLines.push(
+        'HARD SILHOUETTE DIRECTIVE: NO bulky or oversized pieces — prefer minimal, plain, sleek silhouettes.'
+      );
+    }
+
     const stage2UserPrompt = [
       `PLAYER PROMPT: ${prompt}`,
       refinementInstruction ? `REFINEMENT TWEAK: ${refinementInstruction}` : '',
+      ...hardDirectiveLines,
       Object.keys(lockedSummary).length > 0
         ? `LOCKED SLOTS (MUST KEEP EXACT IDs): ${JSON.stringify(lockedSummary)}`
         : '',
@@ -2109,7 +2328,8 @@ Return JSON ONLY matching:
           stage1,
           lockedItems,
           hiddenSet,
-          context
+          context,
+          visualReqs
         );
         if (repairs.length > 0) {
           const note = `Auto-repaired ${repairs.length} outlier(s): ${repairs.slice(0, 2).join('; ')}.`;

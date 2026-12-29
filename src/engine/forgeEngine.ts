@@ -309,7 +309,35 @@ function computeColorHarmonyScore(
   const requested = getRequestedColorFamilies(parsed);
 
   // 1. Explicit user color request takes highest priority
-  if (requested.length > 0 && fam) {
+  const wantsTrueBlack =
+    requested.includes('obsidian') ||
+    /\b(black|jet[\s-]?black|pitch[\s-]?black|all[\s-]?black|ebony|obsidian)\b/i.test(
+      parsed.rawPrompt
+    );
+  if (wantsTrueBlack) {
+    const primaryLab = itemPal && itemPal.length > 0 ? itemPal[0] : null;
+    const L = primaryLab ? primaryLab[0] : null;
+    const chroma = primaryLab ? Math.hypot(primaryLab[1], primaryLab[2]) : null;
+    const dom0 = String(item.richVisual?.dominantColors?.[0] || '').toLowerCase();
+    const domReadsBlack = /\b(black|jet|charcoal|ebony|obsidian|onyx|pitch|soot|dark\s+gr[ae]y|gunmetal)\b/i.test(dom0);
+    const scale = isWeapon ? 0.55 : 1.0;
+    if (L !== null && chroma !== null) {
+      if (L <= 18 && chroma <= 8.5) bonus += Math.round(64 * scale);
+      else if (L <= 25 && chroma <= 10.5) bonus += Math.round(34 * scale);
+      else if (L > 38 || chroma > 14) bonus -= Math.round(82 * scale);
+      else if (L > 30 || chroma > 11.5) bonus -= Math.round(44 * scale);
+    }
+    if (domReadsBlack) {
+      bonus += Math.round(46 * scale);
+    } else if (dom0) {
+      bonus -= Math.round(52 * scale);
+    }
+    if (fam === 'obsidian') {
+      bonus += Math.round(28 * scale);
+    } else if (fam && !NEUTRAL_COLOR_FAMILIES.has(fam) && !requested.includes(fam)) {
+      bonus -= Math.round(64 * scale);
+    }
+  } else if (requested.length > 0 && fam) {
     if (requested.includes(fam) || (accent && requested.includes(accent))) {
       bonus += 56;
     } else if (NEUTRAL_COLOR_FAMILIES.has(fam)) {
@@ -459,6 +487,20 @@ function scoreItem(
     const wantsNovelty = /\b(silly|funny|joke|goofy|whimsical|novelty|holiday|meme|ridiculous)\b/i.test(rawLower);
     if (rv.tone === 'whimsical / novelty / silly' && !wantsNovelty) {
       score -= 130;
+    }
+    const isWeaponItem = item.slot === 'mainHand' || item.slot === 'offHand';
+    if (!isWeaponItem) {
+      if (/\b(zero|no|without|avoid|not)\s+(heavy\s+|bulky\s+)?plate\b/i.test(rawLower)) {
+        const w = String(rv.readsAsWeight || '').toLowerCase();
+        if (w.includes('plate')) score -= 95;
+        else if (w.includes('cloth') || w.includes('leather') || w.includes('fabric')) score += 28;
+      }
+      if (/\b(zero|no|not|without|avoid)\s+(anything\s+)?bulky\b|\bnot\s+bulky\b|\bsleek\b|\bminimal\b|\bsimple\b/i.test(rawLower)) {
+        const b = String(rv.bulkiness || item.visual.bulkiness || '').toLowerCase();
+        if (b === 'bulky' || b === 'oversized') score -= 55;
+        else if (b === 'minimal') score += 22;
+        if (String(rv.ornateness || '').toLowerCase().includes('plain')) score += 16;
+      }
     }
 
     // Exact metalFinish lock against anchor (stops oxidized-teal-steel / chrome / matte-dark-iron clashes!)
