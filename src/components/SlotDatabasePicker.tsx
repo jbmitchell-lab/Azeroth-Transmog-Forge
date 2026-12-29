@@ -229,7 +229,9 @@ export function SlotDatabasePicker({
                     </div>
                     <div className="db-item-card__foot">
                       <span className="db-item-card__id">#{item.id}</span>
-                      <span className="db-item-card__fid">{item.fidelityScore}/100</span>
+                      {item.isLowPolyWarning && (
+                        <span className="db-item-card__fid">Classic</span>
+                      )}
                     </div>
                   </div>
                 </button>

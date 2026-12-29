@@ -3204,3 +3204,190 @@ body::after {
   color: #fef3c7;
 }
 
+.refine-bar__result {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 7px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  font-size: 0.78rem;
+  color: #e2e8f0;
+  line-height: 1.4;
+}
+
+.refine-bar__result svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #f5c666;
+}
+
+/* Compact Combined Character Strip (Cohesive Layout) */
+.forge-char-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 0.6rem;
+}
+
+.char-strip-inline {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 0.8rem;
+  color: #cbd5e1;
+}
+
+.char-strip-inline--resolved {
+  border-color: rgba(212, 168, 83, 0.28);
+}
+
+.char-strip-inline--error {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.char-strip-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(212, 168, 83, 0.55);
+  object-fit: cover;
+}
+
+.char-strip-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  flex: 1;
+}
+
+.char-strip-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.char-strip-posture {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  border-radius: 6px;
+  padding: 0.22rem 0.45rem;
+  color: #e2e8f0;
+  font-size: 0.75rem;
+}
+
+.legacy-check--compact {
+  font-size: 0.75rem;
+  padding: 0.15rem 0.35rem;
+}
+
+.char-strip-general-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+/* Armory Transmog Warning Banner */
+.armory-transmog-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.34);
+  color: #fde68a;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.armory-transmog-warning svg {
+  flex-shrink: 0;
+  color: #fbbf24;
+}
+
+/* Compact Inline Status Strip (Replaces oversized Forged box) */
+.forge-inline-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+  padding: 0.32rem 0.6rem;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+
+.forge-inline-status--busy {
+  border-color: rgba(212, 168, 83, 0.4);
+  color: #fde68a;
+}
+
+.forge-inline-status__prompt {
+  color: #cbd5e1;
+}
+
+/* Outfit Rating Thumbs */
+.concept-banner__head-right {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.feedback-thumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.thumb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.7);
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.thumb-btn:hover {
+  border-color: rgba(212, 168, 83, 0.55);
+  color: #f8fafc;
+}
+
+.thumb-btn--up {
+  border-color: rgba(52, 211, 153, 0.65);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+
+.thumb-btn--down {
+  border-color: rgba(248, 113, 113, 0.65);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
+

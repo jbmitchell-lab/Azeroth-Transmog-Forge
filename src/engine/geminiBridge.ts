@@ -231,24 +231,27 @@ export interface VisualPolishResponse {
       { id: number; name: string; issue: string; rationale: string }
     >
   >;
+  sideBySideUsed?: boolean;
 }
 
 /**
- * Method C: Sends a live 3D WebGL screenshot of the assembled outfit to Gemini Vision
- * (/api/ai/visual-critique) to flag 1-3 visually clashing unlocked slots and swap them
- * using exact 3D CIELAB ΔE + RichVisualSpec coherence.
+ * Method C + #3: Sends a live 3D WebGL screenshot of the assembled outfit to Gemini Vision
+ * (/api/ai/visual-critique), searches the full eligible database excluding previously tried IDs,
+ * and uses the Side-by-Side Gemini Vision Picker + 3-color CIELAB palettes to swap clashing slots.
  */
 export async function requestVisualPolish(params: {
   imageBase64: string;
   currentSlots: Partial<Record<import('../types/transmog').EquipSlot, number>>;
   lockedItems: Partial<Record<import('../types/transmog').EquipSlot, number>>;
   prompt: string;
+  refinementText?: string;
+  excludeIdsBySlot?: Partial<Record<import('../types/transmog').EquipSlot, number[]>>;
   result: ForgeResult;
   apiKey: string;
 }): Promise<VisualPolishResponse> {
   const caps = await getBackendCapabilities();
   if (!caps.ok) {
-    throw new Error('Visual Polish requires the live Forge server.');
+    throw new Error('Visual Polish requires the live server.');
   }
 
   const trimmedKey = params.apiKey.trim();
@@ -275,6 +278,8 @@ export async function requestVisualPolish(params: {
       currentSlots: params.currentSlots,
       lockedItems: params.lockedItems,
       prompt: params.prompt,
+      refinementText: params.refinementText?.trim() || undefined,
+      excludeIdsBySlot: params.excludeIdsBySlot,
       context: {
         raceId: params.result.parsed.race.id,
         raceName: params.result.parsed.race.name,
@@ -295,4 +300,32 @@ export async function requestVisualPolish(params: {
   }
 
   return (await res.json()) as VisualPolishResponse;
+}
+
+export type FeedbackEventType =
+  | 'export-macro'
+  | 'wowhead-3d'
+  | 'pin-item'
+  | 'thumbs-up'
+  | 'thumbs-down'
+  | 'manual-swap';
+
+/**
+ * Sends a lightweight, non-blocking feedback signal so the server learns
+ * which items users pin, export, swap in, or rate positively for a prompt.
+ */
+export function sendFeedbackSignal(
+  event: FeedbackEventType,
+  prompt: string,
+  itemIds: number[],
+  replacedItemId?: number
+): void {
+  if (!prompt.trim() || itemIds.length === 0) return;
+  fetch('/api/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event, prompt, itemIds, replacedItemId }),
+  }).catch(() => {
+    // Silent fire-and-forget
+  });
 }

@@ -1,4 +1,4 @@
-import { CheckCircle2, Layers, Lock, ShieldCheck, Sparkles } from 'lucide-react';
+import { CheckCircle2, Layers, Lock, ShieldCheck } from 'lucide-react';
 import type { ApproachType, TransmogApproach } from '../types/transmog';
 
 interface ApproachTabsProps {
@@ -84,10 +84,6 @@ export function ApproachTabs({
                     <p className="approach-card__reason">{approach.unavailableReason}</p>
                   ) : (
                     <div className="approach-card__metrics">
-                      <span className="approach-metric" title="Average Model Polygon & Pixel Density Score">
-                        <Sparkles size={12} />
-                        <strong>{approach.metrics.averageFidelity}</strong>/100 Fidelity
-                      </span>
                       <span className="approach-metric" title="Distinct Expansions Blended">
                         <Layers size={12} />
                         <strong>{approach.metrics.uniqueExpansions.length}</strong>{' '}
@@ -139,9 +135,6 @@ export function ApproachTabs({
                   />
                   <span className="variant-pill__index">Option {idx + 1}</span>
                   <span className="variant-pill__name">{variant.conceptName}</span>
-                  <span className="variant-pill__meta">
-                    {variant.metrics.averageFidelity}/100
-                  </span>
                 </button>
               );
             })}

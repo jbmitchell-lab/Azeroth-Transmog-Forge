@@ -7,16 +7,19 @@ interface WowheadExportPanelProps {
   approach: TransmogApproach;
   hideHead: boolean;
   hideBack: boolean;
+  onExportSignal?: (event: 'export-macro' | 'wowhead-3d') => void;
 }
 
 export function WowheadExportPanel({
   approach,
   hideHead,
   hideBack,
+  onExportSignal,
 }: WowheadExportPanelProps) {
   const [copiedType, setCopiedType] = useState<'url' | 'macro' | 'markdown' | null>(null);
 
   const copyText = async (text: string, type: 'url' | 'macro' | 'markdown') => {
+    onExportSignal?.('export-macro');
     try {
       await navigator.clipboard.writeText(text);
       setCopiedType(type);
@@ -38,7 +41,7 @@ export function WowheadExportPanel({
     const lines = [
       `### ${approach.conceptName} (${approach.title})`,
       `**Wowhead 3D Dressing Room:** ${approach.wowheadUrl}`,
-      `**Parameters:** \`${approach.wowheadParamsDisplay}\` | **Avg Fidelity:** ${approach.metrics.averageFidelity}/100`,
+      `**Parameters:** \`${approach.wowheadParamsDisplay}\``,
       '',
       '| Slot | Item | Expansion | Availability | Source |',
       '| --- | --- | --- | --- | --- |',
@@ -73,6 +76,7 @@ export function WowheadExportPanel({
           target="_blank"
           rel="noopener noreferrer"
           className="btn-wowhead"
+          onClick={() => onExportSignal?.('wowhead-3d')}
         >
           <ExternalLink size={16} />
           <span>Inspect in Wowhead 3D Dressing Room</span>

@@ -22,6 +22,7 @@ import {
   getSavedGeminiKey,
   requestVisualPolish,
   saveGeminiKey,
+  sendFeedbackSignal,
 } from './engine/geminiBridge';
 import {
   extractCharacterReference,
@@ -117,6 +118,7 @@ export function App() {
   const [preferredViewMode, setPreferredViewMode] = useState<ViewerPreviewMode>('base');
   const [viewModeNonce, setViewModeNonce] = useState(0);
   const [hasForgedOutfit, setHasForgedOutfit] = useState(false);
+  const [lastTweakNote, setLastTweakNote] = useState<string | null>(null);
 
   const handleToggleHiddenSlot = useCallback((slot: EquipSlot) => {
     setHiddenSlots((prev) =>
@@ -132,6 +134,9 @@ export function App() {
         const next = { ...prev };
         delete next[slot];
         return next;
+      }
+      if (promptInputRef.current.trim()) {
+        sendFeedbackSignal('pin-item', promptInputRef.current, [itemId]);
       }
       return { ...prev, [slot]: itemId };
     });
@@ -151,6 +156,7 @@ export function App() {
 
   const armoryAbortRef = useRef<AbortController | null>(null);
   const viewerCaptureRef = useRef<(() => Promise<string | null>) | null>(null);
+  const seenPolishIdsRef = useRef<Partial<Record<EquipSlot, number[]>>>({});
   const restoredCharOnMountRef = useRef(false);
   const promptInputRef = useRef(promptInput);
   const parsedRef = useRef(forgeResult.parsed);
@@ -353,6 +359,8 @@ export function App() {
       options?: { keyOverride?: string; forceGeneral?: boolean }
     ) => {
       setStatusNotice(null);
+      setLastTweakNote(null);
+      seenPolishIdsRef.current = {};
       setIsForging(true);
       setPreferredViewMode('forged');
       setViewModeNonce((n) => n + 1);
@@ -660,6 +668,12 @@ export function App() {
                 approach={displayApproach}
                 hideHead={hideHead}
                 hideBack={hideBack}
+                onExportSignal={(ev) => {
+                  const ids = Object.values(displayApproach.slots)
+                    .map((s) => s?.item?.id)
+                    .filter((id): id is number => Boolean(id));
+                  sendFeedbackSignal(ev, forgeResult.parsed.rawPrompt, ids);
+                }}
               />
             )}
           </div>
@@ -670,7 +684,18 @@ export function App() {
             constraints={forgeResult.parsed.constraints}
             selectedSlot={selectedSlot}
             onSelectSlot={setSelectedSlot}
-            onSwapSlotItem={handleSwapSlotItem}
+            onSwapSlotItem={(slot, newItem) => {
+              const prevId = displayApproach.slots[slot]?.item?.id;
+              if (forgeResult.parsed.rawPrompt.trim()) {
+                sendFeedbackSignal(
+                  'manual-swap',
+                  forgeResult.parsed.rawPrompt,
+                  [newItem.id],
+                  prevId
+                );
+              }
+              handleSwapSlotItem(slot, newItem);
+            }}
             hideHead={hideHead}
             hideBack={hideBack}
             hiddenSlots={hiddenSlots}
@@ -678,19 +703,40 @@ export function App() {
             onToggleLockSlot={handleToggleLockSlot}
             onClearLockedSlots={handleClearLockedSlots}
             hasForgedOutfit={hasForgedOutfit}
+            lastTweakNote={lastTweakNote}
+            onRateOutfit={(rating) => {
+              const ids = Object.values(displayApproach.slots)
+                .map((s) => s?.item?.id)
+                .filter((id): id is number => Boolean(id));
+              sendFeedbackSignal(
+                rating === 'up' ? 'thumbs-up' : 'thumbs-down',
+                forgeResult.parsed.rawPrompt,
+                ids
+              );
+              setLastTweakNote(
+                rating === 'up'
+                  ? 'Saved positive feedback — Azeroth Lost & Found will favor these pieces for similar prompts.'
+                  : 'Feedback noted — we will down-rank these picks on future similar prompts.'
+              );
+            }}
             onRefineOutfit={async (instruction) => {
               const activeKey = geminiKey;
               setPreferredViewMode('forged');
               setViewModeNonce((n) => n + 1);
+              setLastTweakNote(`Applying refinement: "${instruction}"…`);
               if (!activeKey.trim() && !serverGeminiConfigured) {
-                // Offline fallback: append tweak to prompt and re-forge locally
                 const combined = `${forgeResult.parsed.rawPrompt}. ${instruction}`.trim();
                 await synthesizeAndMaybeEnhance(
                   combined,
                   undefined,
                   characterAnchor.profile ?? null
                 );
+                setLastTweakNote(`Rebuilt locally with "${instruction}".`);
                 return;
+              }
+              const beforeIds: Record<string, number> = {};
+              for (const [k, v] of Object.entries(displayApproach.slots)) {
+                if (v?.item?.id) beforeIds[k] = v.item.id;
               }
               setIsEnhancingAi(true);
               setStatusNotice(null);
@@ -708,12 +754,21 @@ export function App() {
                 if (refined.parsed.constraints.hideBackRequested || aiHidden.includes('back')) {
                   setHideBack(true);
                 }
-              } catch (err) {
-                setStatusNotice(
-                  `Refinement skipped (${
-                    err instanceof Error ? err.message : 'network error'
-                  }).`
+                const afterApp =
+                  refined.approaches.find((a) => a.id === activeCategory.id) ??
+                  refined.approaches[0];
+                const changedSlots = Object.entries(afterApp?.slots || {})
+                  .filter(([k, v]) => v?.item?.id && beforeIds[k] && v.item.id !== beforeIds[k])
+                  .map(([k]) => k);
+                setLastTweakNote(
+                  changedSlots.length > 0
+                    ? `Refined ${changedSlots.length} slot${changedSlots.length === 1 ? '' : 's'} (${changedSlots.join(', ')}) for "${instruction}".`
+                    : `Applied "${instruction}" — all unlocked slots already matched or try Visual Polish to force fresh 3D swaps.`
                 );
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : 'network error';
+                setLastTweakNote(`Refinement skipped (${msg}).`);
+                setStatusNotice(`Refinement skipped (${msg}).`);
               } finally {
                 setIsEnhancingAi(false);
               }
@@ -721,15 +776,18 @@ export function App() {
             isRefining={isEnhancingAi || isForging}
             canVisualPolish={Boolean(geminiKey.trim() || serverGeminiConfigured)}
             isPolishing={isPolishing}
-            onVisualPolish={async () => {
+            onVisualPolish={async (tweakText) => {
               const snapshot = await viewerCaptureRef.current?.();
               if (!snapshot) {
-                setStatusNotice(
+                setLastTweakNote(
                   'Wait for the 3D character to finish rendering before running Visual Polish.'
                 );
                 return;
               }
               const currentSlots: Partial<Record<EquipSlot, number>> = {};
+              const nextSeen: Partial<Record<EquipSlot, number[]>> = {
+                ...seenPolishIdsRef.current,
+              };
               for (const [slotKey, assignment] of Object.entries(displayApproach.slots)) {
                 const s = slotKey as EquipSlot;
                 if (
@@ -739,23 +797,44 @@ export function App() {
                   !(s === 'back' && hideBack)
                 ) {
                   currentSlots[s] = assignment.item.id;
+                  const existing = nextSeen[s] ?? [];
+                  if (!existing.includes(assignment.item.id)) {
+                    nextSeen[s] = [...existing, assignment.item.id].slice(-18);
+                  }
                 }
               }
+              seenPolishIdsRef.current = nextSeen;
 
               setIsPolishing(true);
               setStatusNotice(null);
+              setLastTweakNote(
+                tweakText
+                  ? `Inspecting 3D render & searching full DB for "${tweakText}"…`
+                  : 'Inspecting live 3D render & comparing fresh DB candidates side-by-side…'
+              );
               try {
                 const polish = await requestVisualPolish({
                   imageBase64: snapshot,
                   currentSlots,
                   lockedItems: lockedSlots,
                   prompt: forgeResult.parsed.rawPrompt,
+                  refinementText: tweakText,
+                  excludeIdsBySlot: nextSeen,
                   result: forgeResult,
                   apiKey: geminiKey,
                 });
 
                 const swaps = Object.entries(polish.replacements || {});
                 if (swaps.length > 0) {
+                  for (const [slotKey, rep] of swaps) {
+                    const s = slotKey as EquipSlot;
+                    if (rep?.id) {
+                      const prevArr = seenPolishIdsRef.current[s] ?? [];
+                      if (!prevArr.includes(rep.id)) {
+                        seenPolishIdsRef.current[s] = [...prevArr, rep.id].slice(-18);
+                      }
+                    }
+                  }
                   setForgeResult((prev) => {
                     const nextApproaches = prev.approaches.map((app) => {
                       if (app.id !== activeCategory.id) return app;
@@ -813,18 +892,17 @@ export function App() {
                     });
                     return { ...prev, approaches: nextApproaches };
                   });
-                  setStatusNotice(
-                    `Visual Polish swapped ${swaps.length} slot${swaps.length === 1 ? '' : 's'} (${swaps.map(([s]) => s).join(', ')}): ${polish.critique}`
+                  const badge = polish.sideBySideUsed ? 'Side-by-Side 3D Match' : 'Visual Polish';
+                  setLastTweakNote(
+                    `${badge} swapped ${swaps.length} slot${swaps.length === 1 ? '' : 's'} (${swaps.map(([s]) => s).join(', ')}): ${polish.critique}`
                   );
                 } else {
-                  setStatusNotice(`Visual Polish check passed: ${polish.critique}`);
+                  setLastTweakNote(`Visual Polish check passed: ${polish.critique}`);
                 }
               } catch (err) {
-                setStatusNotice(
-                  `Visual Polish skipped (${
-                    err instanceof Error ? err.message : 'network error'
-                  }).`
-                );
+                const msg = err instanceof Error ? err.message : 'network error';
+                setLastTweakNote(`Visual Polish skipped (${msg}).`);
+                setStatusNotice(`Visual Polish skipped (${msg}).`);
               } finally {
                 setIsPolishing(false);
               }

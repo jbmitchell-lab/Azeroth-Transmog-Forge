@@ -339,6 +339,7 @@ export interface ResolvedCharacterProfile {
   appearanceCustomizations?: { optionId: number; choiceId: number }[];
   provider: 'raider-io' | 'blizzard-api';
   blizzardNote?: string;
+  armoryTransmogWarning?: string;
 }
 
 export interface CharacterAnchorState {

@@ -1007,7 +1007,7 @@ function buildApproach1MixedCustom(
 
   const baseApproach: TransmogApproach = {
     id: 'mixed-custom',
-    badge: 'Direction 1 · Grounded & Practical',
+    badge: 'Path 1 · Grounded & Practical',
     title: 'Grounded & Practical',
     conceptName,
     summary: `A low-fantasy, battle-worn take blending realistic materials and minimal glow across ${usedExpansions.size}+ expansions while keeping silhouette and metal finish locked.`,
@@ -1177,7 +1177,7 @@ function buildApproach2CuratedHybrid(
 
   const baseApproach: TransmogApproach = {
     id: 'curated-hybrid',
-    badge: 'Direction 2 · Heroic & Iconic',
+    badge: 'Path 2 · Heroic & Iconic',
     title: 'Heroic & Iconic',
     conceptName: `${anchorSetName.replace(/\s*\([^)]*\)/, '')} × ${parsed.race.name} Champion`,
     summary: `A classic Warcraft champion silhouette anchoring 2–3 signature pieces from ${anchorSetName} with high-detail accents and rich color coordination across all slots.`,
@@ -1250,7 +1250,7 @@ function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
     return {
       ...altBuild,
       id: 'iconic-tier',
-      badge: 'Direction 3 · Bold Twist / Set',
+      badge: 'Path 3 · Bold Twist / Set',
       title: 'Bold Twist / Set',
       conceptName: `${parsed.race.name} Bold Alternate`,
       summary: `A bolder, alternate-anchor creative twist on your prompt using a distinct focal silhouette and palette compared to Directions 1 and 2.`,
@@ -1311,7 +1311,7 @@ function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
 
   const baseApproach: TransmogApproach = {
     id: 'iconic-tier',
-    badge: 'Direction 3 · Bold Twist / Set',
+    badge: 'Path 3 · Bold Twist / Set',
     title: 'Bold Twist / Set',
     conceptName: bestTier.name,
     summary: bestTier.whyUndeniable,

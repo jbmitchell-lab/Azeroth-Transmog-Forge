@@ -14,6 +14,8 @@ import {
   Lock,
   ShieldCheck,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   Unlock,
   Wand2,
   X,
@@ -47,10 +49,12 @@ interface OutfitInspectorProps {
   onClearLockedSlots: () => void;
   onRefineOutfit: (instruction: string) => void;
   isRefining: boolean;
-  onVisualPolish: () => void;
+  onVisualPolish: (tweakText?: string) => void;
   isPolishing: boolean;
   canVisualPolish: boolean;
   hasForgedOutfit?: boolean;
+  onRateOutfit?: (rating: 'up' | 'down') => void;
+  lastTweakNote?: string | null;
 }
 
 function AvailabilityBadge({ category }: { category: AvailabilityCategory }) {
@@ -171,6 +175,8 @@ export function OutfitInspector({
   isPolishing,
   canVisualPolish,
   hasForgedOutfit = true,
+  onRateOutfit,
+  lastTweakNote,
 }: OutfitInspectorProps) {
   const [pickerSlot, setPickerSlot] = useState<{
     slot: EquipSlot;
@@ -178,15 +184,16 @@ export function OutfitInspector({
     currentItemId: number;
   } | null>(null);
   const [refineText, setRefineText] = useState('');
+  const [ratingByConcept, setRatingByConcept] = useState<Record<string, 'up' | 'down'>>({});
   const constraintBadges = buildConstraintBadges(constraints);
   const lockedCount = Object.keys(lockedSlots).length;
+  const currentRating = ratingByConcept[`${approach.id}:${approach.conceptName}`] ?? null;
 
   const handleRefineSubmit = (e: FormEvent) => {
     e.preventDefault();
     const cleaned = refineText.trim();
     if (!cleaned && lockedCount === 0) return;
     onRefineOutfit(cleaned || 'Rebuild all unlocked slots to match my pinned anchor pieces.');
-    setRefineText('');
   };
 
   // Refresh Wowhead hover tooltips whenever outfit items change
@@ -203,15 +210,15 @@ export function OutfitInspector({
           <div className="concept-banner__head">
             <div>
               <span className="panel-eyebrow">Awaiting Transmog Description</span>
-              <h2 className="concept-banner__title">Ready to Forge Directions 1–3</h2>
+              <h2 className="concept-banner__title">Ready to Curate Paths 1–3</h2>
             </div>
           </div>
           <p className="concept-banner__summary">
-            Enter a natural-language description in the prompt bar above (for example, colors,
-            mood, weapon style, or hidden slots) and click <strong>Forge Transmog</strong> to
-            populate <strong>Direction 1 (Grounded &amp; Practical)</strong>,{' '}
-            <strong>Direction 2 (Heroic &amp; Iconic)</strong>, and{' '}
-            <strong>Direction 3 (Bold Twist / Set)</strong>.
+            Enter a natural-language description in the prompt bar above (colors, mood, weapon
+            style, or hidden slots) and click <strong>Discover Paths</strong> to populate{' '}
+            <strong>Path 1 (Grounded &amp; Practical)</strong>,{' '}
+            <strong>Path 2 (Heroic &amp; Iconic)</strong>, and{' '}
+            <strong>Path 3 (Bold Twist / Set)</strong>.
           </p>
         </div>
       </section>
@@ -227,11 +234,45 @@ export function OutfitInspector({
             <span className="panel-eyebrow">{approach.badge}</span>
             <h2 className="concept-banner__title">{approach.conceptName}</h2>
           </div>
-          {approach.anchorSetName && (
-            <span className="anchor-callout">
-              Anchor: <strong>{approach.anchorSetName}</strong>
-            </span>
-          )}
+          <div className="concept-banner__head-right">
+            {approach.anchorSetName && (
+              <span className="anchor-callout">
+                Anchor: <strong>{approach.anchorSetName}</strong>
+              </span>
+            )}
+            {onRateOutfit && (
+              <div className="feedback-thumbs" role="group" aria-label="Rate this outfit">
+                <button
+                  type="button"
+                  className={`thumb-btn ${currentRating === 'up' ? 'thumb-btn--up' : ''}`}
+                  title="Great match — teach Azeroth Lost & Found to favor these pieces for similar prompts"
+                  onClick={() => {
+                    setRatingByConcept((prev) => ({
+                      ...prev,
+                      [`${approach.id}:${approach.conceptName}`]: 'up',
+                    }));
+                    onRateOutfit('up');
+                  }}
+                >
+                  <ThumbsUp size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={`thumb-btn ${currentRating === 'down' ? 'thumb-btn--down' : ''}`}
+                  title="Not quite right — gently down-rank these picks for similar prompts"
+                  onClick={() => {
+                    setRatingByConcept((prev) => ({
+                      ...prev,
+                      [`${approach.id}:${approach.conceptName}`]: 'down',
+                    }));
+                    onRateOutfit('down');
+                  }}
+                >
+                  <ThumbsDown size={13} />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         <p className="concept-banner__summary">{approach.summary}</p>
@@ -351,13 +392,19 @@ export function OutfitInspector({
               type="button"
               className="btn-secondary refine-bar__polish"
               disabled={!canVisualPolish || isRefining || isPolishing}
-              onClick={onVisualPolish}
-              title="Inspect the live 3D render with Gemini Vision and auto-swap any clashing unlocked pieces"
+              onClick={() => onVisualPolish(refineText.trim() || undefined)}
+              title="Inspect the live 3D render with Gemini Vision, search the full DB for fresh pieces, and compare 3D thumbnails side-by-side"
             >
               {isPolishing ? <Loader2 size={13} className="spin-icon" /> : <Sparkles size={13} />}
               <span>{isPolishing ? 'Inspecting 3D…' : 'Visual Polish'}</span>
             </button>
           </div>
+          {lastTweakNote && (
+            <div className="refine-bar__result" role="status">
+              <Sparkles size={12} />
+              <span>{lastTweakNote}</span>
+            </div>
+          )}
         </form>
       </div>
 
@@ -520,27 +567,18 @@ export function OutfitInspector({
                   </div>
                 </div>
 
-                {/* Right-side Fidelity & Availability Column */}
+                {/* Right-side Availability & Actions Column */}
                 <div className="slot-row__right">
                   <AvailabilityBadge category={item.source.category} />
 
-                  <div
-                    className={`fidelity-meter ${
-                      item.isLowPolyWarning ? 'fidelity-meter--warn' : ''
-                    }`}
-                    title={`Model Fidelity & Pixel Density: ${item.fidelityScore}/100 (${expMeta.fidelityTier})`}
-                  >
-                    <div className="fidelity-meter__head">
-                      <span>{expMeta.fidelityTier.split(' ')[0]}</span>
-                      <strong>{item.fidelityScore}</strong>
-                    </div>
-                    <div className="fidelity-meter__track">
-                      <div
-                        className="fidelity-meter__fill"
-                        style={{ width: `${item.fidelityScore}%` }}
-                      />
-                    </div>
-                  </div>
+                  {item.isLowPolyWarning && (
+                    <span
+                      className="avail-pill avail-pill--legacy"
+                      title="Older Classic/TBC lower-resolution texture model"
+                    >
+                      Classic Low-Res
+                    </span>
+                  )}
 
                   <button
                     type="button"
@@ -659,7 +697,6 @@ export function OutfitInspector({
                                   style={{ backgroundColor: alt.visual.emissiveHex }}
                                 />
                                 <span className="alt-item-btn__name">{alt.name}</span>
-                                <span className="alt-item-btn__score">{alt.fidelityScore}</span>
                               </div>
                               <div className="alt-item-btn__meta">
                                 <span>

@@ -706,6 +706,21 @@ app.post('/api/armory/blizzard', async (req, res) => {
       mediaAssets.find((a) => a.key === 'main-raw')?.value ||
       mediaAssets.find((a) => a.key === 'main')?.value;
 
+    // Detect when Blizzard's Armory omitted transmog data (caching delay or Legion Artifact weapons)
+    const equippedList = Object.entries(equippedItems);
+    const anyTransmogged = equippedList.some(([, it]) => it.isTransmog);
+    const missingWeaponTransmog =
+      (equippedItems.mainHand && !equippedItems.mainHand.isTransmog) ||
+      (equippedItems.offHand && !equippedItems.offHand.isTransmog);
+    let armoryTransmogWarning;
+    if (equippedList.length > 0 && !anyTransmogged) {
+      armoryTransmogWarning =
+        "Blizzard's Armory didn't report any transmogs for this character — this is usually an Armory caching delay or Blizzard API omission.";
+    } else if (missingWeaponTransmog) {
+      armoryTransmogWarning =
+        "Blizzard's Armory didn't report a weapon/off-hand transmog (Legion Artifact transmogs and recent weapon swaps are frequently omitted by Blizzard's API).";
+    }
+
     res.json({
       ok: true,
       profile: {
@@ -728,6 +743,7 @@ app.post('/api/armory/blizzard', async (req, res) => {
         equippedItems,
         hiddenArmorySlots,
         appearanceCustomizations,
+        armoryTransmogWarning,
         provider: 'blizzard-api',
       },
     });
@@ -960,7 +976,7 @@ async function callGeminiJson(
   temperature = 0.45,
   options = {}
 ) {
-  const { modelTier = 'fast', inlineImages = [] } = options || {};
+  const { modelTier = 'fast', inlineImages = [], userPartsOverride = null } = options || {};
   const envPrimary = (process.env.GEMINI_MODEL || '').trim();
   const baseChain =
     modelTier === 'curator'
@@ -985,15 +1001,19 @@ async function callGeminiJson(
           ];
   const modelChain = Array.from(new Set(baseChain.filter(Boolean)));
   const payloadText = typeof userPayload === 'string' ? userPayload : JSON.stringify(userPayload);
-  const userParts = [{ text: payloadText }];
-  for (const img of Array.isArray(inlineImages) ? inlineImages : []) {
-    if (img?.data && img?.mimeType) {
-      userParts.push({
-        inline_data: {
-          mime_type: img.mimeType,
-          data: img.data,
-        },
-      });
+  const userParts = Array.isArray(userPartsOverride) && userPartsOverride.length > 0
+    ? userPartsOverride
+    : [{ text: payloadText }];
+  if (!userPartsOverride) {
+    for (const img of Array.isArray(inlineImages) ? inlineImages : []) {
+      if (img?.data && img?.mimeType) {
+        userParts.push({
+          inline_data: {
+            mime_type: img.mimeType,
+            data: img.data,
+          },
+        });
+      }
     }
   }
 
@@ -1155,6 +1175,45 @@ function labDeltaE(lab1, lab2) {
   return Math.hypot(lab1[0] - lab2[0], lab1[1] - lab2[1], lab1[2] - lab2[2]);
 }
 
+function getItemPalette(item) {
+  const pal = item?.visual?.palette3d;
+  if (Array.isArray(pal) && pal.length > 0) return pal;
+  const lab = item?.visual?.lab3d;
+  if (Array.isArray(lab) && lab.length >= 3) return [[lab[0], lab[1], lab[2], 1.0]];
+  return null;
+}
+
+/**
+ * Symmetric weighted minimum CIELAB distance between two 3-color palettes.
+ * Compares primary-to-primary AND trim-to-trim without collapsing multi-color armor into one muddy average.
+ */
+function paletteDistance(palA, palB) {
+  if (!Array.isArray(palA) || !Array.isArray(palB) || palA.length === 0 || palB.length === 0) {
+    return null;
+  }
+  const oneWay = (src, dst) => {
+    let total = 0;
+    let wSum = 0;
+    for (const cA of src) {
+      const w = Number(cA[3] ?? 0.33);
+      let best = Infinity;
+      for (const cB of dst) {
+        const d = Math.hypot(cA[0] - cB[0], cA[1] - cB[1], cA[2] - cB[2]);
+        if (d < best) best = d;
+      }
+      if (Number.isFinite(best)) {
+        total += best * w;
+        wSum += w;
+      }
+    }
+    return wSum > 0 ? total / wSum : null;
+  };
+  const d1 = oneWay(palA, palB);
+  const d2 = oneWay(palB, palA);
+  if (d1 === null || d2 === null) return null;
+  return (d1 + d2) * 0.5;
+}
+
 function averageLabs(labs) {
   const valid = (labs || []).filter((l) => Array.isArray(l) && l.length >= 3);
   if (valid.length === 0) return null;
@@ -1170,7 +1229,74 @@ function averageLabs(labs) {
   return [sumL / n, sumA / n, sumB / n];
 }
 
-function scoreItemForBrief(item, stage1, queryVec, queryTokens, anchorMetal, anchorTemp, anchorLab = null) {
+// Lightweight feedback learning store: maps prompt token -> { itemId: cumulativeScore }
+// Updated by implicit positive signals (copy /outfit, Wowhead 3D, pin item, thumbs up, manual DB swap)
+const FEEDBACK_STORE_PATH = path.join(ROOT, 'server', 'data', 'feedbackWeights.json');
+let feedbackByToken = {};
+try {
+  if (fs.existsSync(FEEDBACK_STORE_PATH)) {
+    feedbackByToken = JSON.parse(fs.readFileSync(FEEDBACK_STORE_PATH, 'utf-8')) || {};
+  }
+} catch {
+  feedbackByToken = {};
+}
+
+function recordFeedbackSignal(event, promptText, itemIds, replacedItemId) {
+  const tokens = Array.from(new Set(tokenizeRichText(promptText))).slice(0, 12);
+  if (tokens.length === 0) return;
+  const weightByEvent = {
+    'export-macro': 2.5,
+    'wowhead-3d': 2.0,
+    'pin-item': 2.5,
+    'thumbs-up': 3.0,
+    'manual-swap': 3.0,
+    'thumbs-down': -2.0,
+  };
+  const delta = weightByEvent[event] ?? 0;
+  if (!delta) return;
+
+  for (const tok of tokens) {
+    const bucket = feedbackByToken[tok] || (feedbackByToken[tok] = {});
+    for (const rawId of itemIds || []) {
+      const idStr = String(Number(rawId));
+      if (!idStr || idStr === '0' || idStr === 'NaN') continue;
+      bucket[idStr] = Math.max(-12, Math.min(20, (bucket[idStr] || 0) + delta));
+    }
+    if (event === 'manual-swap' && replacedItemId) {
+      const repStr = String(Number(replacedItemId));
+      if (repStr && repStr !== '0' && repStr !== 'NaN') {
+        bucket[repStr] = Math.max(-12, Math.min(20, (bucket[repStr] || 0) - 1.5));
+      }
+    }
+  }
+  try {
+    fs.writeFile(FEEDBACK_STORE_PATH, JSON.stringify(feedbackByToken), () => {});
+  } catch {
+    // Non-fatal on read-only fs
+  }
+}
+
+function getFeedbackBoost(itemId, queryTokens) {
+  if (!queryTokens || queryTokens.length === 0) return 0;
+  const idStr = String(itemId);
+  let sum = 0;
+  for (const tok of queryTokens) {
+    const val = feedbackByToken[tok]?.[idStr];
+    if (typeof val === 'number') sum += val;
+  }
+  return Math.max(-8, Math.min(16, sum * 1.4));
+}
+
+function scoreItemForBrief(
+  item,
+  stage1,
+  queryVec,
+  queryTokens,
+  anchorMetal,
+  anchorTemp,
+  anchorLab = null,
+  anchorPalettes = null
+) {
   const rv = item.richVisual || {};
   const v = item.visual || {};
   const brief = stage1.artDirectionBrief || {};
@@ -1185,10 +1311,23 @@ function scoreItemForBrief(item, stage1, queryVec, queryTokens, anchorMetal, anc
   }
   if (queryTokens && queryTokens.length > 0) {
     score += Math.min(48, computeRichTfIdfScore(item.id, queryTokens) * 2.4);
+    score += getFeedbackBoost(item.id, queryTokens);
   }
 
-  // 1b. Exact 3D CIELAB perceptual shade alignment with locked anchor items (when present)
-  if (anchorLab && Array.isArray(v.lab3d)) {
+  // 1b. Exact 3-color CIELAB palette alignment with locked anchor items (fallback to single lab3d)
+  const itemPal = getItemPalette(item);
+  if (Array.isArray(anchorPalettes) && anchorPalettes.length > 0 && itemPal) {
+    let bestD = Infinity;
+    for (const aPal of anchorPalettes) {
+      const d = paletteDistance(aPal, itemPal);
+      if (d !== null && d < bestD) bestD = d;
+    }
+    if (Number.isFinite(bestD)) {
+      if (bestD <= 18) score += 24;
+      else if (bestD <= 30) score += 12;
+      else if (bestD > 46) score -= 18;
+    }
+  } else if (anchorLab && Array.isArray(v.lab3d)) {
     const dE = labDeltaE(anchorLab, v.lab3d);
     if (dE !== null) {
       if (dE <= 20) score += 18;
@@ -1364,6 +1503,7 @@ function shortlistCatalogForBrief(eligibleItems, stage1, context, queryVec, sema
   let anchorMetal = null;
   let anchorTemp = null;
   const lockedLabs = [];
+  const lockedPalettes = [];
   for (const id of Object.values(lockedBySlot)) {
     const it = catalogItemById.get(Number(id)) || extraCuratedById.get(Number(id));
     if (it?.richVisual) {
@@ -1377,6 +1517,8 @@ function shortlistCatalogForBrief(eligibleItems, stage1, context, queryVec, sema
     if (Array.isArray(it?.visual?.lab3d)) {
       lockedLabs.push(it.visual.lab3d);
     }
+    const pal = getItemPalette(it);
+    if (pal) lockedPalettes.push(pal);
   }
   const anchorLab = averageLabs(lockedLabs);
 
@@ -1389,7 +1531,16 @@ function shortlistCatalogForBrief(eligibleItems, stage1, context, queryVec, sema
     const list = bySlot.get(item.slot) || [];
     list.push({
       item,
-      score: scoreItemForBrief(item, stage1, queryVec, queryTokens, anchorMetal, anchorTemp, anchorLab),
+      score: scoreItemForBrief(
+        item,
+        stage1,
+        queryVec,
+        queryTokens,
+        anchorMetal,
+        anchorTemp,
+        anchorLab,
+        lockedPalettes
+      ),
     });
     bySlot.set(item.slot, list);
   };
@@ -1479,6 +1630,7 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
   }
 
   const anchorLabs = [];
+  const anchorPalettes = [];
   for (const slot of anchorOrder) {
     const id = Number(lockedBySlot[slot] || cleanPicks[slot]?.id || 0);
     if (!id) continue;
@@ -1486,11 +1638,10 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     if (!it) continue;
     const rv = it.richVisual || {};
     const v = it.visual || {};
-    if (
-      Array.isArray(v.lab3d) &&
-      (lockedBySlot[slot] || (anchorLabs.length < 3 && ['chest', 'legs', 'shoulder'].includes(slot)))
-    ) {
-      anchorLabs.push(v.lab3d);
+    if (lockedBySlot[slot] || (anchorLabs.length < 3 && ['chest', 'legs', 'shoulder'].includes(slot))) {
+      if (Array.isArray(v.lab3d)) anchorLabs.push(v.lab3d);
+      const pal = getItemPalette(it);
+      if (pal) anchorPalettes.push(pal);
     }
     const fam = String(v.colorFamily || '').toLowerCase();
     if (fam && !NEUTRAL_FAMILIES.has(fam) && allowedChromaticFamilies.size < 2) {
@@ -1515,6 +1666,17 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     }
   }
   const anchorLab = averageLabs(anchorLabs);
+
+  const bestAnchorPaletteDist = (item) => {
+    const pal = getItemPalette(item);
+    if (!pal || anchorPalettes.length === 0) return null;
+    let best = Infinity;
+    for (const aPal of anchorPalettes) {
+      const d = paletteDistance(aPal, pal);
+      if (d !== null && d < best) best = d;
+    }
+    return Number.isFinite(best) ? best : null;
+  };
 
   const wantsSubdued =
     Boolean(stage1.preferMinimalGlow) ||
@@ -1558,17 +1720,16 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     ) {
       return `${fam} color clashes with ${Array.from(allowedChromaticFamilies).join('/')} palette`;
     }
-    // Exact 3D CIELAB perceptual shade outlier guard on chromatic non-neutral armor pieces
-    if (
-      anchorLab &&
-      Array.isArray(v.lab3d) &&
-      ARMOR_WEIGHT_CHECK_SLOTS.has(slot) &&
-      fam &&
-      !NEUTRAL_FAMILIES.has(fam)
-    ) {
-      const dE = labDeltaE(anchorLab, v.lab3d);
-      if (dE !== null && dE > 52) {
-        return `3D shade mismatch (ΔE=${Math.round(dE)}) vs anchor palette`;
+    // Exact 3-color CIELAB palette outlier guard on chromatic non-neutral armor pieces
+    if (ARMOR_WEIGHT_CHECK_SLOTS.has(slot) && fam && !NEUTRAL_FAMILIES.has(fam)) {
+      const pDist = bestAnchorPaletteDist(item);
+      if (pDist !== null && pDist > 48) {
+        return `3D palette mismatch (ΔE=${Math.round(pDist)}) vs anchor palette`;
+      } else if (pDist === null && anchorLab && Array.isArray(v.lab3d)) {
+        const dE = labDeltaE(anchorLab, v.lab3d);
+        if (dE !== null && dE > 52) {
+          return `3D shade mismatch (ΔE=${Math.round(dE)}) vs anchor palette`;
+        }
       }
     }
     // Visual material weight lock (blocks heavy-plate boots on cloth outfit or cloth slippers on heavy plate,
@@ -1585,7 +1746,7 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     return null;
   };
 
-  // Score how cohesively a candidate fits the Anchor Visual Fingerprint + exact 3D CIELAB shade
+  // Score how cohesively a candidate fits the Anchor Visual Fingerprint + exact 3-color CIELAB palette
   const cohesionFitScore = (item, slot) => {
     const rv = item?.richVisual || {};
     const v = item?.visual || {};
@@ -1593,7 +1754,12 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     const fam = String(v.colorFamily || '').toLowerCase();
     if (fam && allowedChromaticFamilies.has(fam)) s += 26;
     else if (fam && NEUTRAL_FAMILIES.has(fam)) s += 14;
-    if (anchorLab && Array.isArray(v.lab3d)) {
+    const pDist = bestAnchorPaletteDist(item);
+    if (pDist !== null) {
+      if (pDist <= 16) s += 30;
+      else if (pDist <= 28) s += 16;
+      else if (pDist > 44) s -= 20;
+    } else if (anchorLab && Array.isArray(v.lab3d)) {
       const dE = labDeltaE(anchorLab, v.lab3d);
       if (dE !== null) {
         if (dE <= 18) s += 24;
@@ -1768,10 +1934,10 @@ Return JSON ONLY with this exact schema:
       0.35
     );
 
-    // Build semantic query embedding from prompt + refinement + Stage 1 brief (fast <200ms, graceful fallback)
+    // Build semantic query embedding from prompt + 3x-weighted refinement + Stage 1 brief
     const semanticQueryText = [
       prompt,
-      refinementInstruction || '',
+      refinementInstruction ? `${refinementInstruction}. ${refinementInstruction}. ${refinementInstruction}` : '',
       stage1.creativeBrief || '',
       stage1.artDirectionBrief?.fantasy || '',
       stage1.artDirectionBrief?.materialFamily || '',
@@ -1808,28 +1974,29 @@ Return JSON ONLY with this exact schema:
       extraCuratedById
     );
 
-    const stage2System = `You are the Master Transmog Art Director for World of Warcraft.
+    const stage2System = `You are the Master Transmog Art Director for Azeroth Lost & Found (World of Warcraft).
 You have been given a focused, high-relevance shortlist of ${totalShortlisted} verified Blizzard items eligible for this character (${armorKey} + Cosmetic + Weapons), where EVERY item has been visually inspected in 3D (colors, trim, metalFinish, temp, sat, ornate, bulk, wear, tone, material, archetype, motif, glow, summary, and matching guidance).
 
 CRITICAL RULES:
 1. NEVER invent or modify an Item ID. Every ID you output MUST appear verbatim in the attached shortlist for that exact slot.
-2. LOCKED SLOTS: If lockedItems are provided, you MUST keep those exact slot->id picks unchanged in ALL THREE directions, and match all unlocked slots to their verified colors, metalFinish, and tone.
-3. ANCHOR-FIRST DESIGN:
-   - For each of the 3 directions, pick a DIFFERENT 1-2 Hero Anchor Pieces (unless lockedItems are provided) and read their ACTUAL 3D colors, metalFinish, temp, and summary.
-   - Build EVERY remaining visible slot strictly around that direction's anchor so all 3 outfits look visibly distinct and each reads as one unified silhouette and palette.
-4. STRICT METAL-FINISH, TONE & WEAPON COORDINATION:
+2. LOCKED SLOTS: If lockedItems are provided, you MUST keep those exact slot->id picks unchanged in ALL THREE paths, and match all unlocked slots to their verified colors, metalFinish, and tone.
+3. REFINEMENT TWEAK: If REFINEMENT TWEAK is provided, prioritize it decisively across unlocked slots — visibly change the slots the player asked to tweak!
+4. ANCHOR-FIRST DESIGN:
+   - For each of the 3 paths, pick a DIFFERENT 1-2 Hero Anchor Pieces (unless lockedItems are provided) and read their ACTUAL 3D colors, metalFinish, temp, and summary.
+   - Build EVERY remaining visible slot strictly around that path's anchor so all 3 outfits look visibly distinct and each reads as one unified silhouette and palette.
+5. STRICT METAL-FINISH, TONE & WEAPON COORDINATION:
    - NEVER mix warm metal finishes (bright-gold / dull-bronze / copper) with cool metal finishes (polished-chrome / weathered-steel / oxidized-teal-steel) unless explicitly requested.
    - NEVER include whimsical/novelty pieces on a serious/grounded concept.
    - Your mainHand (and offHand/shield if not 2H) MUST echo the armor's metalFinish or dominant colors.
-5. HONOR ALL CONSTRAINTS:
+6. HONOR ALL CONSTRAINTS:
    - Omit (do not pick) any slot listed in stage1.hiddenSlots.
    - If avoidRobeOrKilt is true, NEVER pick robes or kilts.
    - If obtainableOnly is true, avoid avail="legacy".
    - Leave "shirt" and "tabard" omitted unless the concept genuinely benefits from an undershirt or tabard.
-6. THREE DISTINCT CREATIVE DIRECTIONS (make each one visibly different in silhouette, ornateness, or colorway while honoring the player's prompt!):
-   - "mixed-custom" (Direction 1 · Grounded & Practical): Low-fantasy, battle-worn or utilitarian silhouette. Prefer glow="none", plain/moderately detailed pieces, realistic materials, and understated shoulders/boots.
-   - "curated-hybrid" (Direction 2 · Heroic & Iconic): Classic Warcraft champion silhouette. Richer detailing, ornate/heroic proportions, optional subtle glow matching the theme, and a commanding focal anchor (may anchor 2-3 pieces from one strong set).
-   - "iconic-tier" (Direction 3 · Bold Twist / Set): A striking alternate interpretation — either a cohesive full-set-anchored ensemble from the shortlist that fits the prompt, OR a bolder/darker/wilder alternate colorway & silhouette (different anchor and different accent color than Directions 1 & 2!).
+7. THREE DISTINCT CREATIVE PATHS (make each one visibly different in silhouette, ornateness, or colorway while honoring the player's prompt!):
+   - "mixed-custom" (Path 1 · Grounded & Practical): Low-fantasy, battle-worn or utilitarian silhouette. Prefer glow="none", plain/moderately detailed pieces, realistic materials, and understated shoulders/boots.
+   - "curated-hybrid" (Path 2 · Heroic & Iconic): Classic Warcraft champion silhouette. Richer detailing, ornate/heroic proportions, optional subtle glow matching the theme, and a commanding focal anchor (may anchor 2-3 pieces from one strong set).
+   - "iconic-tier" (Path 3 · Bold Twist / Set): A striking alternate interpretation — either a cohesive full-set-anchored ensemble from the shortlist that fits the prompt, OR a bolder/darker/wilder alternate colorway & silhouette (different anchor and different accent color than Paths 1 & 2!).
 
 Return JSON ONLY matching:
 {
@@ -1967,6 +2134,34 @@ Return JSON ONLY matching:
 //     flags 1-3 visually clashing unlocked slots, and replaces only those
 //     slots using exact 3D CIELAB ΔE + RichVisualSpec coherence.
 // =========================================================================
+const THUMBS_BIN_PATH = path.join(ROOT, 'server', 'data', 'thumbs.bin');
+const THUMBS_INDEX_PATH = path.join(ROOT, 'server', 'data', 'thumbsIndex.json');
+let thumbsIndex = {};
+let thumbsFd = null;
+try {
+  if (fs.existsSync(THUMBS_INDEX_PATH) && fs.existsSync(THUMBS_BIN_PATH)) {
+    thumbsIndex = JSON.parse(fs.readFileSync(THUMBS_INDEX_PATH, 'utf-8'));
+    thumbsFd = fs.openSync(THUMBS_BIN_PATH, 'r');
+  }
+} catch {
+  thumbsIndex = {};
+  thumbsFd = null;
+}
+
+function loadItemThumbBase64(itemId) {
+  if (thumbsFd === null) return null;
+  const entry = thumbsIndex[String(Number(itemId))];
+  if (!entry) return null;
+  try {
+    const [offset, length] = entry;
+    const buf = Buffer.allocUnsafe(length);
+    fs.readSync(thumbsFd, buf, 0, length, offset);
+    return buf.toString('base64');
+  } catch {
+    return null;
+  }
+}
+
 app.post('/api/ai/visual-critique', async (req, res) => {
   const headerKey = typeof req.headers['x-gemini-api-key'] === 'string'
     ? req.headers['x-gemini-api-key'].trim()
@@ -1980,7 +2175,15 @@ app.post('/api/ai/visual-critique', async (req, res) => {
     return;
   }
 
-  const { imageBase64, currentSlots, lockedItems, prompt, context } = req.body || {};
+  const {
+    imageBase64,
+    currentSlots,
+    lockedItems,
+    prompt,
+    refinementText,
+    excludeIdsBySlot,
+    context,
+  } = req.body || {};
   if (!imageBase64 || typeof imageBase64 !== 'string' || !currentSlots || !context) {
     res.status(400).json({ error: 'Missing imageBase64, currentSlots, or character context' });
     return;
@@ -1995,6 +2198,7 @@ app.post('/api/ai/visual-critique', async (req, res) => {
   }
 
   const lockedBySlot = lockedItems && typeof lockedItems === 'object' ? lockedItems : {};
+  const excludedMap = excludeIdsBySlot && typeof excludeIdsBySlot === 'object' ? excludeIdsBySlot : {};
   const equippedSummary = {};
   for (const [slot, itemId] of Object.entries(currentSlots)) {
     const id = Number(itemId || 0);
@@ -2013,11 +2217,12 @@ app.post('/api/ai/visual-critique', async (req, res) => {
 
   const critiqueSystem = `You are a Master World of Warcraft Transmog Art Director inspecting a LIVE 3D RENDERED SCREENSHOT of an assembled outfit on the player's actual character.
 Look closely at the FULL ASSEMBLED OUTFIT in the image:
+- If the player supplied a "refinementRequest", prioritize flagging the 1 to 3 unlocked slots that must change to fulfill that request!
 - Check for color/shade mismatches between adjacent armor pieces (e.g., helmet or boots noticeably warmer/cooler/brighter/darker than chest & legs).
 - Check for metal finish clashes (gold trim vs steel/iron trim), glow outliers (one glowing piece on a grounded set), or silhouette/proportion clashes (oversized boots or shoulders when the prompt asked for simple/grounded).
 - NEVER flag any slot where "locked": true.
-- If the outfit already looks cohesive and matches the player's prompt, return flaggedSlots: [] and explain why it works in "critique".
-- Otherwise, flag ONLY the 1 to 3 worst offending UNLOCKED slots so we can replace them with better-matching pieces.
+- If there is no refinementRequest AND the outfit already looks cohesive, return flaggedSlots: [] and explain why it works in "critique".
+- Otherwise, flag ONLY the 1 to 3 worst offending UNLOCKED slots so we can replace them with fresh pieces from the full database.
 
 Return JSON ONLY:
 {
@@ -2037,6 +2242,7 @@ Return JSON ONLY:
       critiqueSystem,
       {
         playerPrompt: prompt || '',
+        refinementRequest: refinementText || null,
         character: {
           raceName: context.raceName,
           className: context.className,
@@ -2066,8 +2272,9 @@ Return JSON ONLY:
 
     const flaggedSet = new Set(flaggedSlots.map((f) => f.slot));
 
-    // Build Anchor Visual Fingerprint + exact 3D CIELAB centroid from all NON-FLAGGED equipped slots
+    // Build Anchor Visual Fingerprint + exact 3-color CIELAB palettes from all NON-FLAGGED equipped slots
     const anchorLabs = [];
+    const anchorPalettes = [];
     let anchorMetalWarmth = 'neutral';
     let anchorColorTemp = '';
     let anchorSat = '';
@@ -2094,6 +2301,8 @@ Return JSON ONLY:
       const rv = it.richVisual || {};
       const v = it.visual || {};
       if (Array.isArray(v.lab3d)) anchorLabs.push(v.lab3d);
+      const pal = getItemPalette(it);
+      if (pal && anchorPalettes.length < 4) anchorPalettes.push(pal);
       const fam = String(v.colorFamily || '').toLowerCase();
       if (fam && !NEUTRAL_FAMILIES.has(fam) && anchorFamilies.size < 2) anchorFamilies.add(fam);
       if (anchorMetalWarmth === 'neutral') {
@@ -2118,19 +2327,28 @@ Return JSON ONLY:
       isCompatibleForServerRag(it, context)
     );
 
-    const replacements = {};
+    // Search the ENTIRE eligible catalog for fresh candidates per flagged slot (excluding previously tried IDs)
+    const topCandidatesBySlot = {};
     for (const flag of flaggedSlots) {
       const slot = flag.slot;
       const currentId = Number(currentSlots[slot] || 0);
       const currentItem = catalogItemById.get(currentId);
+      const prevExcluded = new Set(
+        (Array.isArray(excludedMap[slot]) ? excludedMap[slot] : []).map(Number)
+      );
+      prevExcluded.add(currentId);
+
       const targetTokens = Array.from(
-        new Set(tokenizeRichText(`${flag.targetStyleOrShade || ''} ${prompt || ''}`))
+        new Set(
+          tokenizeRichText(
+            `${flag.targetStyleOrShade || ''} ${refinementText || ''} ${refinementText || ''} ${prompt || ''}`
+          )
+        )
       );
 
-      // Keep weapon handedness consistent when replacing mainHand/offHand
       const currentIs2H = slot === 'mainHand' && isTwoHandedServerItem(currentItem);
       const candidates = eligibleItems.filter((it) => {
-        if (it.slot !== slot || it.id === currentId) return false;
+        if (it.slot !== slot || prevExcluded.has(it.id)) return false;
         if (slot === 'mainHand') {
           if (currentIs2H && !isTwoHandedServerItem(it)) return false;
           if (!currentIs2H && currentSlots.offHand && isTwoHandedServerItem(it)) return false;
@@ -2138,17 +2356,30 @@ Return JSON ONLY:
         return true;
       });
 
-      let best = null;
-      let bestScore = -Infinity;
+      const scored = [];
       for (const cand of candidates) {
         const rv = cand.richVisual || {};
         const v = cand.visual || {};
         let s = 0;
 
         if (targetTokens.length > 0) {
-          s += Math.min(45, computeRichTfIdfScore(cand.id, targetTokens) * 2.5);
+          s += Math.min(50, computeRichTfIdfScore(cand.id, targetTokens) * 2.6);
+          s += getFeedbackBoost(cand.id, targetTokens);
         }
-        if (anchorLab && Array.isArray(v.lab3d)) {
+        const candPal = getItemPalette(cand);
+        if (anchorPalettes.length > 0 && candPal) {
+          let bestD = Infinity;
+          for (const aPal of anchorPalettes) {
+            const d = paletteDistance(aPal, candPal);
+            if (d !== null && d < bestD) bestD = d;
+          }
+          if (Number.isFinite(bestD)) {
+            if (bestD <= 16) s += 38;
+            else if (bestD <= 26) s += 22;
+            else if (bestD <= 38) s += 8;
+            else if (bestD > 46) s -= 26;
+          }
+        } else if (anchorLab && Array.isArray(v.lab3d)) {
           const dE = labDeltaE(anchorLab, v.lab3d);
           if (dE !== null) {
             if (dE <= 16) s += 34;
@@ -2184,18 +2415,92 @@ Return JSON ONLY:
         if (String(rv.tone || '').toLowerCase().includes('whimsical')) s -= 30;
         s += ((cand.fidelityScore || 90) - 85) * 0.15;
 
-        if (s > bestScore) {
-          bestScore = s;
-          best = cand;
+        scored.push({ cand, score: s });
+      }
+
+      scored.sort((a, b) => b.score - a.score);
+      const top6 = scored.slice(0, 6).map((x) => x.cand);
+      if (top6.length > 0) {
+        topCandidatesBySlot[slot] = { flag, candidates: top6 };
+      }
+    }
+
+    // Method #3: Side-by-Side Gemini Vision Picker!
+    // Send the live 3D character screenshot + the 3D thumbnails of the top 6 fresh candidates per flagged slot
+    // so Gemini Vision literally compares the 3D images side-by-side and chooses the truest visual match.
+    const visionPickedBySlot = {};
+    const slotsToPick = Object.keys(topCandidatesBySlot);
+    if (slotsToPick.length > 0) {
+      const pickerParts = [
+        {
+          text: `LIVE 3D CHARACTER SCREENSHOT (Prompt: "${prompt || ''}"${refinementText ? `, Tweak: "${refinementText}"` : ''}):`,
+        },
+        { inline_data: { mime_type: mimeType, data: rawBase64 } },
+      ];
+      let thumbCount = 0;
+      for (const slot of slotsToPick) {
+        const { flag, candidates } = topCandidatesBySlot[slot];
+        pickerParts.push({
+          text: `\n--- FLAGGED SLOT: ${slot.toUpperCase()} (Issue: ${flag.issue || 'clash'}; Goal: ${flag.targetStyleOrShade || 'match anchor'}) ---`,
+        });
+        for (const c of candidates) {
+          const tb64 = loadItemThumbBase64(c.id);
+          pickerParts.push({
+            text: `Candidate ID ${c.id}: ${c.name} [${(c.richVisual?.dominantColors || []).slice(0, 2).join(', ')}; metal: ${c.richVisual?.metalFinish || 'none'}; ${c.richVisual?.readsAsWeight || c.armorType}]`,
+          });
+          if (tb64) {
+            pickerParts.push({ inline_data: { mime_type: 'image/jpeg', data: tb64 } });
+            thumbCount++;
+          }
         }
       }
 
-      if (best) {
+      if (thumbCount > 0) {
+        try {
+          const pickerSystem = `You are a World of Warcraft Transmog Visual Colorist comparing a LIVE 3D CHARACTER screenshot side-by-side with 3D item thumbnails.
+For EACH flagged slot, visually inspect the candidate 3D thumbnails next to the live 3D character and pick the SINGLE candidate ID whose ACTUAL RENDERED 3D COLOR, SHADE, METAL FINISH, AND WEIGHT matches the rest of the character best (and honors any Tweak).
+Return JSON ONLY:
+{
+  "picks": {
+    "slotName": { "id": 12345, "reason": "1 short visual sentence explaining why this 3D thumbnail matches best" }
+  }
+}`;
+          const pickedRes = await callGeminiJson(apiKey, pickerSystem, '', 0.2, {
+            modelTier: 'vision',
+            userPartsOverride: pickerParts,
+          });
+          if (pickedRes?.picks && typeof pickedRes.picks === 'object') {
+            for (const slot of slotsToPick) {
+              const p = pickedRes.picks[slot];
+              const pid = Number(p?.id || 0);
+              const valid = topCandidatesBySlot[slot].candidates.find((c) => c.id === pid);
+              if (valid) {
+                visionPickedBySlot[slot] = {
+                  cand: valid,
+                  reason: typeof p?.reason === 'string' ? p.reason.slice(0, 180) : '',
+                };
+              }
+            }
+          }
+        } catch (pickerErr) {
+          console.warn('[Forge Server] Side-by-Side Vision Picker fallback:', pickerErr?.message);
+        }
+      }
+    }
+
+    const replacements = {};
+    for (const slot of slotsToPick) {
+      const { flag, candidates } = topCandidatesBySlot[slot];
+      const chosen = visionPickedBySlot[slot]?.cand || candidates[0];
+      const visionReason = visionPickedBySlot[slot]?.reason;
+      if (chosen) {
         replacements[slot] = {
-          id: best.id,
-          name: best.name,
+          id: chosen.id,
+          name: chosen.name,
           issue: flag.issue || 'visual outlier',
-          rationale: `Visual Polish swap (${flag.issue || 'cohesion fix'}): ${best.richVisual?.visualSummary || best.name}`.slice(0, 240),
+          rationale: visionReason
+            ? `Visual Match: ${visionReason}`
+            : `Visual Polish swap (${flag.issue || 'cohesion fix'}): ${chosen.richVisual?.visualSummary || chosen.name}`.slice(0, 240),
         };
       }
     }
@@ -2204,6 +2509,7 @@ Return JSON ONLY:
       critique,
       flaggedSlots,
       replacements,
+      sideBySideUsed: Object.keys(visionPickedBySlot).length > 0,
     });
   } catch (err) {
     console.error('[Forge Server] /api/ai/visual-critique error:', err);
@@ -2211,6 +2517,30 @@ Return JSON ONLY:
       error: err instanceof Error ? err.message : 'Visual critique failed',
     });
   }
+});
+
+// =========================================================================
+// 4c. Learning / Feedback Signal Endpoint (#8)
+//     Records implicit positive signals (copy /outfit, Wowhead 3D, pin item,
+//     manual DB swap) and explicit thumbs up/down to refine future ranking.
+// =========================================================================
+app.post('/api/feedback', (req, res) => {
+  const { event, prompt, itemIds, replacedItemId } = req.body || {};
+  const validEvents = new Set([
+    'export-macro',
+    'wowhead-3d',
+    'pin-item',
+    'thumbs-up',
+    'thumbs-down',
+    'manual-swap',
+  ]);
+  if (!validEvents.has(event) || typeof prompt !== 'string' || !prompt.trim()) {
+    res.status(400).json({ ok: false, error: 'Invalid feedback payload' });
+    return;
+  }
+  const cleanIds = Array.isArray(itemIds) ? itemIds.map(Number).filter((n) => n > 0).slice(0, 15) : [];
+  recordFeedbackSignal(event, prompt, cleanIds, Number(replacedItemId || 0) || undefined);
+  res.json({ ok: true });
 });
 
 // =========================================================================

@@ -38,9 +38,9 @@ export function ForgeHeader({
           </svg>
         </div>
         <div>
-          <h1 className="forge-header__title">Azeroth Transmog Forge</h1>
+          <h1 className="forge-header__title">Azeroth Lost &amp; Found</h1>
           <p className="forge-header__subtitle">
-            Data-Grounded Outfit Synthesizer &amp; In-Game 3D Dressing Room Engine
+            3D Transmog &amp; Wardrobe Studio · Vision-Matched Across All Eras
           </p>
         </div>
       </div>
