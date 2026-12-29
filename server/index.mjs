@@ -1339,16 +1339,30 @@ function isTwoHandedServerItem(item) {
   return ['2h-axe', '2h-mace', '2h-sword', 'polearm', 'staff', 'bow', 'gun', 'crossbow'].includes(sub);
 }
 
+function classifyVisualWeightTier(readsAsWeight) {
+  const w = String(readsAsWeight || '').toLowerCase();
+  if (!w || w.includes('accessory') || w.includes('eyewear')) return 'neutral';
+  if (w.includes('heavy plate') || w.includes('plate')) return 'heavy';
+  if (w.includes('cloth') || w.includes('fabric')) return 'soft';
+  if (w.includes('leather') || w.includes('hide') || w.includes('chainmail') || w.includes('scale') || w.includes('fur') || w.includes('bone')) {
+    return 'medium';
+  }
+  return 'neutral';
+}
+
+const ARMOR_WEIGHT_CHECK_SLOTS = new Set(['chest', 'legs', 'feet', 'hands', 'waist', 'shoulder', 'wrist']);
+
 function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItems, hiddenSet, context) {
   const lockedBySlot = lockedItems && typeof lockedItems === 'object' ? lockedItems : {};
   const brief = stage1.artDirectionBrief || {};
   const repairs = [];
 
   // 1. Determine the outfit's Anchor Visual Fingerprint from locked items first, else chest/shoulder/head/legs
-  const anchorOrder = [...Object.keys(lockedBySlot), 'chest', 'shoulder', 'head', 'legs', 'mainHand'];
+  const anchorOrder = [...Object.keys(lockedBySlot), 'chest', 'legs', 'shoulder', 'head', 'mainHand'];
   let anchorMetalWarmth = METAL_WARMTH_MAP[normalizeMetalFamily(brief.metalTrim)] || 'neutral';
   let anchorColorTemp = String(stage1.targetColorTemperature || '').toLowerCase();
   let anchorSat = String(stage1.targetSaturation || '').toLowerCase();
+  let anchorVisualWeight = 'neutral';
   const allowedChromaticFamilies = new Set();
 
   // Seed allowed chromatic families from explicit user color keywords + brief baseColor/accentGlow
@@ -1396,6 +1410,10 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     if (!anchorSat && rv.saturation) {
       anchorSat = rv.saturation;
     }
+    if (anchorVisualWeight === 'neutral' && ARMOR_WEIGHT_CHECK_SLOTS.has(slot)) {
+      const wt = classifyVisualWeightTier(rv.readsAsWeight);
+      if (wt !== 'neutral') anchorVisualWeight = wt;
+    }
   }
 
   const wantsSubdued =
@@ -1406,7 +1424,7 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
   const forbidWhimsical =
     !targetTone.includes('whimsical') && !targetTone.includes('novelty') && !targetTone.includes('silly');
 
-  const checkClashReason = (item) => {
+  const checkClashReason = (item, slot) => {
     const rv = item?.richVisual;
     const v = item?.visual || {};
     if (!rv) return null;
@@ -1440,11 +1458,22 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     ) {
       return `${fam} color clashes with ${Array.from(allowedChromaticFamilies).join('/')} palette`;
     }
+    // Visual material weight lock (blocks heavy-plate boots on cloth outfit or cloth slippers on heavy plate,
+    // while intentionally allowing cloth hoods/cloaks/tabards over any armor weight)
+    if (ARMOR_WEIGHT_CHECK_SLOTS.has(slot) && anchorVisualWeight !== 'neutral') {
+      const itemWeight = classifyVisualWeightTier(rv.readsAsWeight);
+      if (
+        (anchorVisualWeight === 'heavy' && itemWeight === 'soft') ||
+        (anchorVisualWeight === 'soft' && itemWeight === 'heavy')
+      ) {
+        return `${rv.readsAsWeight} visually clashes with ${anchorVisualWeight} armor anchor`;
+      }
+    }
     return null;
   };
 
   // Score how cohesively a candidate fits the Anchor Visual Fingerprint
-  const cohesionFitScore = (item) => {
+  const cohesionFitScore = (item, slot) => {
     const rv = item?.richVisual || {};
     const v = item?.visual || {};
     let s = 0;
@@ -1457,15 +1486,18 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
     if (anchorColorTemp && rv.colorTemperature === anchorColorTemp) s += 12;
     if (anchorSat && rv.saturation === anchorSat) s += 10;
     if (wantsSubdued && (rv.glow?.level || 'none') === 'none') s += 10;
+    if (ARMOR_WEIGHT_CHECK_SLOTS.has(slot) && anchorVisualWeight !== 'neutral') {
+      if (classifyVisualWeightTier(rv.readsAsWeight) === anchorVisualWeight) s += 10;
+    }
     return s;
   };
 
   const pickBestCoherent = (slot, excludeId = 0) => {
     const candidates = (shortlistBySlot[slot] || []).filter((c) => c.id !== excludeId);
-    const clean = candidates.filter((c) => !checkClashReason(c));
+    const clean = candidates.filter((c) => !checkClashReason(c, slot));
     const pool = clean.length > 0 ? clean : candidates;
     if (pool.length === 0) return null;
-    return [...pool].sort((a, b) => cohesionFitScore(b) - cohesionFitScore(a))[0];
+    return [...pool].sort((a, b) => cohesionFitScore(b, slot) - cohesionFitScore(a, slot))[0];
   };
 
   // 2. Fill any required visible slots that Stage 2 omitted so the frontend NEVER falls back to stale pre-AI picks!
@@ -1492,7 +1524,7 @@ function auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItem
   for (const [slot, pick] of Object.entries(cleanPicks)) {
     if (lockedBySlot[slot]) continue;
     const current = catalogItemById.get(pick.id);
-    const reason = checkClashReason(current);
+    const reason = checkClashReason(current, slot);
     if (!reason) continue;
 
     const replacement = pickBestCoherent(slot, pick.id);
