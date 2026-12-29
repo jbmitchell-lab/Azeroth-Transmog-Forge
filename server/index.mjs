@@ -1546,10 +1546,10 @@ You have been given a focused, high-relevance shortlist of ${totalShortlisted} v
 
 CRITICAL RULES:
 1. NEVER invent or modify an Item ID. Every ID you output MUST appear verbatim in the attached shortlist for that exact slot.
-2. LOCKED SLOTS: If lockedItems are provided, you MUST keep those exact slot->id picks unchanged in BOTH mixed-custom and curated-hybrid, and match all unlocked slots to their verified colors, metalFinish, and tone.
+2. LOCKED SLOTS: If lockedItems are provided, you MUST keep those exact slot->id picks unchanged in ALL THREE directions, and match all unlocked slots to their verified colors, metalFinish, and tone.
 3. ANCHOR-FIRST DESIGN:
-   - Pick 1-2 Hero Anchor Pieces (or use lockedItems) and read their ACTUAL 3D colors, metalFinish, temp, and summary.
-   - Build EVERY remaining visible slot strictly around those anchors so the entire outfit reads as one unified silhouette and palette.
+   - For each of the 3 directions, pick a DIFFERENT 1-2 Hero Anchor Pieces (unless lockedItems are provided) and read their ACTUAL 3D colors, metalFinish, temp, and summary.
+   - Build EVERY remaining visible slot strictly around that direction's anchor so all 3 outfits look visibly distinct and each reads as one unified silhouette and palette.
 4. STRICT METAL-FINISH, TONE & WEAPON COORDINATION:
    - NEVER mix warm metal finishes (bright-gold / dull-bronze / copper) with cool metal finishes (polished-chrome / weathered-steel / oxidized-teal-steel) unless explicitly requested.
    - NEVER include whimsical/novelty pieces on a serious/grounded concept.
@@ -1559,10 +1559,10 @@ CRITICAL RULES:
    - If avoidRobeOrKilt is true, NEVER pick robes or kilts.
    - If obtainableOnly is true, avoid avail="legacy".
    - Leave "shirt" and "tabard" omitted unless the concept genuinely benefits from an undershirt or tabard.
-6. APPROACH RULES:
-   - "mixed-custom": Cohesive custom transmog spanning at least 4 distinct expansions (exp) with max 2 pieces from any single set.
-   - "curated-hybrid": Lock 2-3 anchor pieces from one strong set and fill the remaining slots from other sets/expansions matching the exact colors and metalFinish.
-   - "iconic-tier": Do NOT change items — only write conceptName and aiCommentary if iconic-tier is present in currentApproaches.
+6. THREE DISTINCT CREATIVE DIRECTIONS (make each one visibly different in silhouette, ornateness, or colorway while honoring the player's prompt!):
+   - "mixed-custom" (Direction 1 · Grounded & Practical): Low-fantasy, battle-worn or utilitarian silhouette. Prefer glow="none", plain/moderately detailed pieces, realistic materials, and understated shoulders/boots.
+   - "curated-hybrid" (Direction 2 · Heroic & Iconic): Classic Warcraft champion silhouette. Richer detailing, ornate/heroic proportions, optional subtle glow matching the theme, and a commanding focal anchor (may anchor 2-3 pieces from one strong set).
+   - "iconic-tier" (Direction 3 · Bold Twist / Set): A striking alternate interpretation — either a cohesive full-set-anchored ensemble from the shortlist that fits the prompt, OR a bolder/darker/wilder alternate colorway & silhouette (different anchor and different accent color than Directions 1 & 2!).
 
 Return JSON ONLY matching:
 {
@@ -1570,7 +1570,7 @@ Return JSON ONLY matching:
     {
       "id": "mixed-custom",
       "conceptName": "2-5 evocative words",
-      "aiCommentary": "2 expert sentences explaining the concept, silhouette proportions for this race, and how armor + weapons coordinate.",
+      "aiCommentary": "2 expert sentences explaining this Grounded & Practical take, silhouette proportions for this race, and how armor + weapons coordinate.",
       "anchorSlots": ["chest", "mainHand"],
       "colorAudit": "1 crisp sentence confirming dominant colors, metalFinish lock, and weapon-to-armor harmony.",
       "picks": {
@@ -1581,15 +1581,18 @@ Return JSON ONLY matching:
     {
       "id": "curated-hybrid",
       "conceptName": "2-5 evocative words",
-      "aiCommentary": "2 expert sentences...",
+      "aiCommentary": "2 expert sentences explaining this Heroic & Iconic take...",
       "anchorSlots": ["shoulder", "chest"],
       "colorAudit": "1 crisp sentence...",
       "picks": { ... }
     },
     {
       "id": "iconic-tier",
-      "conceptName": "2-5 words",
-      "aiCommentary": "2 expert sentences..."
+      "conceptName": "2-5 evocative words",
+      "aiCommentary": "2 expert sentences explaining this Bold Twist / Set take...",
+      "anchorSlots": ["head", "chest"],
+      "colorAudit": "1 crisp sentence...",
+      "picks": { ... }
     }
   ]
 }`;
@@ -1610,11 +1613,11 @@ Return JSON ONLY matching:
       .filter(Boolean)
       .join('\n');
 
-    const stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.4);
+    const stage2 = await callGeminiJson(apiKey, stage2System, stage2UserPrompt, 0.45);
 
     const hiddenSet = new Set(Array.isArray(stage1.hiddenSlots) ? stage1.hiddenSlots : []);
 
-    // Strictly validate every single ID, enforce lockedItems, and run the deterministic Coherence Auditor!
+    // Strictly validate every single ID, enforce lockedItems, and run the deterministic Coherence Auditor on ALL 3 directions!
     const sanitizedApproaches = (stage2.approaches || []).map((app) => {
       const cleanPicks = {};
       if (app.picks && typeof app.picks === 'object') {
@@ -1631,8 +1634,8 @@ Return JSON ONLY matching:
           };
         }
       }
-      // Enforce any user-locked slots verbatim
-      if (app.id !== 'iconic-tier' && lockedItems && typeof lockedItems === 'object') {
+      // Enforce any user-locked slots verbatim across all 3 directions
+      if (lockedItems && typeof lockedItems === 'object') {
         for (const [slot, rawId] of Object.entries(lockedItems)) {
           if (hiddenSet.has(slot)) continue;
           const lid = Number(rawId);
@@ -1648,7 +1651,7 @@ Return JSON ONLY matching:
 
       // Deterministic Coherence Auditor & Outlier Swapper
       let colorAudit = typeof app.colorAudit === 'string' ? app.colorAudit.slice(0, 260) : undefined;
-      if (app.id !== 'iconic-tier' && Object.keys(cleanPicks).length > 0) {
+      if (Object.keys(cleanPicks).length > 0) {
         const repairs = auditAndRepairCoherence(cleanPicks, shortlistBySlot, stage1, lockedItems);
         if (repairs.length > 0) {
           const note = `Auto-repaired ${repairs.length} outlier(s): ${repairs.slice(0, 2).join('; ')}.`;

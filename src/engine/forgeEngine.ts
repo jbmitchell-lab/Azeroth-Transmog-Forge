@@ -1007,12 +1007,12 @@ function buildApproach1MixedCustom(
 
   const baseApproach: TransmogApproach = {
     id: 'mixed-custom',
-    badge: 'Approach 1 · Original Blend',
-    title: 'Mixed-Source Custom',
+    badge: 'Direction 1 · Grounded & Practical',
+    title: 'Grounded & Practical',
     conceptName,
-    summary: `An original, curated synthesis pulling high-polygon pieces across ${usedExpansions.size}+ expansions, raids, PvP ensembles, and racial heritage without leaning on a single tier set.`,
+    summary: `A low-fantasy, battle-worn take blending realistic materials and minimal glow across ${usedExpansions.size}+ expansions while keeping silhouette and metal finish locked.`,
     designPhilosophy:
-      'Maximizes originality and pixel density by pairing distinct expansion eras—using contrasting textures (forged metal, storm energy, woven capes) while keeping color temperature and user constraints locked.',
+      'Prioritizes authentic, practical silhouettes—understated proportions, weathered textures, and subdued color harmony without oversized fantasy clutter.',
     available: true,
     slots,
     metrics: {
@@ -1177,12 +1177,12 @@ function buildApproach2CuratedHybrid(
 
   const baseApproach: TransmogApproach = {
     id: 'curated-hybrid',
-    badge: 'Approach 2 · 3-Piece Anchor Hybrid',
-    title: 'Curated Masterpiece',
-    conceptName: `${anchorSetName.replace(/\s*\([^)]*\)/, '')} × ${parsed.race.name} Hybrid`,
-    summary: `Locks a commanding 3-piece visual anchor from ${anchorSetName} and elevates the remaining slots with modern Dragonflight, War Within, Midnight, and racial pieces.`,
+    badge: 'Direction 2 · Heroic & Iconic',
+    title: 'Heroic & Iconic',
+    conceptName: `${anchorSetName.replace(/\s*\([^)]*\)/, '')} × ${parsed.race.name} Champion`,
+    summary: `A classic Warcraft champion silhouette anchoring 2–3 signature pieces from ${anchorSetName} with high-detail accents and rich color coordination across all slots.`,
     designPhilosophy:
-      'Preserves the unmistakable silhouette and animated VFX of a top-tier Blizzard set while breaking up uniform "full-set syndrome" with higher-polygon modern accents.',
+      'Delivers unmistakable heroic presence—richer ornate detailing, balanced fantasy accents, and a commanding focal silhouette without full-set monotony.',
     available: true,
     anchorSetName,
     slots,
@@ -1239,37 +1239,25 @@ function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
   })[0];
 
   if (!bestTier) {
-    const themeLabel = parsed.primaryTheme
-      ? THEME_PALETTES[parsed.primaryTheme].label
-      : 'your custom concept';
+    // Always available! Exclude Direction 1's primary focal pieces so Direction 3 builds a distinct alternate concept
+    const firstPass = buildApproach1MixedCustom(parsed);
+    const excludeFocal = new Set<number>(
+      (['head', 'shoulder', 'chest', 'mainHand'] as EquipSlot[])
+        .map((s) => firstPass.slots[s]?.item?.id)
+        .filter((id): id is number => typeof id === 'number')
+    );
+    const altBuild = buildApproach1MixedCustom(parsed, excludeFocal);
     return {
+      ...altBuild,
       id: 'iconic-tier',
-      badge: 'Approach 3 · Conditional Threshold Not Met',
-      title: 'Iconic Full-Tier / Ensemble',
-      conceptName: 'No Undeniable Single-Tier Match',
-      summary: `No single unified full-tier set specifically matches ${themeLabel} for ${parsed.wowClass.name}.`,
+      badge: 'Direction 3 · Bold Twist / Set',
+      title: 'Bold Twist / Set',
+      conceptName: `${parsed.race.name} Bold Alternate`,
+      summary: `A bolder, alternate-anchor creative twist on your prompt using a distinct focal silhouette and palette compared to Directions 1 and 2.`,
       designPhilosophy:
-        'Approach 3 is only unlocked when a world-class, unmistakable thematic full-tier set exists. Rather than forcing a weak recolor, use Approach 1 (Mixed-Source Custom) or Approach 2 (Curated Hybrid).',
-      available: false,
-      unavailableReason: `No single unified ${parsed.wowClass.name} tier set strictly matches ${themeLabel}. Choose Approach 1 or 2 for an authentic custom blend.`,
-      slots: {} as Record<EquipSlot, SlotAssignment>,
-      metrics: {
-        averageFidelity: 0,
-        modernPolyPercent: 0,
-        uniqueExpansions: [],
-        uniqueSourcesCount: 0,
-        obtainableNowCount: 0,
-        seasonalCount: 0,
-        legacyCount: 0,
-        lowPolyFlagCount: 0,
-      },
-      wowheadUrl: '',
-      wowheadParamsDisplay: formatWowheadParams(
-        parsed.race.id,
-        parsed.gender,
-        parsed.wowClass.id
-      ),
-      ingameOutfitMacro: '',
+        'Explores a striking alternate colorway, bolder silhouette, or cohesive set-anchored ensemble so you always have 3 genuinely distinct visual directions to compare.',
+      available: true,
+      unavailableReason: undefined,
     };
   }
 
@@ -1291,7 +1279,7 @@ function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
     const explicitId = bestTier.itemIds[slot];
     let item = explicitId ? getItemById(explicitId) : undefined;
 
-    // Respect explicit weapon subtype requests even on Approach 3
+    // Respect explicit weapon subtype requests even on Direction 3
     if (
       item &&
       (slot === 'mainHand' || slot === 'offHand') &&
@@ -1323,8 +1311,8 @@ function buildApproach3IconicTier(parsed: ParsedPrompt): TransmogApproach {
 
   const baseApproach: TransmogApproach = {
     id: 'iconic-tier',
-    badge: 'Approach 3 · Unified Full Ensemble',
-    title: 'Iconic Full-Tier / Ensemble',
+    badge: 'Direction 3 · Bold Twist / Set',
+    title: 'Bold Twist / Set',
     conceptName: bestTier.name,
     summary: bestTier.whyUndeniable,
     designPhilosophy: bestTier.subtitle,
@@ -1472,7 +1460,7 @@ export function applyAiCuratedResult(
     const updatedSlots: Partial<Record<EquipSlot, SlotAssignment>> = { ...app.slots };
     let aiAnchorPalette: AnchorPalette | undefined;
 
-    if (match.picks && app.id !== 'iconic-tier') {
+    if (match.picks) {
       // Capture anchor palette from first AI anchor pick for color-coordinated alternatives
       for (const aSlot of match.anchorSlots ?? ['chest', 'shoulder', 'head', 'mainHand']) {
         const pick = match.picks[aSlot];
