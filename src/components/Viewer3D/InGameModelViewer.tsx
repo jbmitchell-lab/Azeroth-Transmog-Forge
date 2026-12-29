@@ -244,6 +244,7 @@ export function InGameModelViewer({
       return pairs;
     }
 
+    const seenArmorInv = new Set<number>();
     for (const slot of order) {
       if (hiddenSet.has(slot)) continue;
       const entry = slots[slot];
@@ -254,6 +255,12 @@ export function InGameModelViewer({
         (slot === 'chest' && entry.item.visual.isRobe ? 20 : FALLBACK_INV_BY_SLOT[slot]);
       if (slot === 'offHand' && (invType === 13 || invType === 21)) {
         invType = 22;
+      }
+      // Never allow duplicate armor inventoryTypes (e.g., two waist=6 belts) in ZamModelViewer
+      const isWeaponSlot = slot === 'mainHand' || slot === 'offHand';
+      if (!isWeaponSlot) {
+        if (seenArmorInv.has(invType)) continue;
+        seenArmorInv.add(invType);
       }
       pairs.push([invType, entry.item.displayId]);
     }
@@ -283,7 +290,7 @@ export function InGameModelViewer({
         viewerRef.current = null;
       }
       if (mountEl) {
-        mountEl.innerHTML = '';
+        mountEl.replaceChildren();
       }
 
       const loaded = await ensureZamModelViewerLoaded();
@@ -336,18 +343,27 @@ export function InGameModelViewer({
       } catch {
         // Non-fatal: the viewer will fetch directly through the proxy
       }
-      if (cancelled) return;
+      if (cancelled || !mountEl) return;
 
       try {
         ensureWHCompatibilityGuard();
+        // Always mount into a brand-new child host element so no stale canvas or jQuery state lingers
+        const host = document.createElement('div');
+        host.style.width = '100%';
+        host.style.height = '100%';
+        mountEl.replaceChildren(host);
+
         const rect = mountEl.getBoundingClientRect();
         const width = Math.max(320, Math.round(rect.width || 560));
         const height = Math.max(420, Math.round(rect.height || 520));
 
+        // Deep-copy items so ZamModelViewer cannot mutate our React memoized tuples
+        const freshItems: [number, number][] = modelItems.map(([inv, did]) => [inv, did]);
+
         const viewer = new window.ZamModelViewer({
           type: 2, // ZamModelViewer.WOW
           contentPath: '/api/modelviewer/',
-          container: jQuery(mountEl),
+          container: jQuery(host),
           aspect: width / height,
           hd: true,
           models: {
@@ -359,7 +375,7 @@ export function InGameModelViewer({
             sheathMain: -1,
             sheathOff: -1,
           },
-          items: modelItems,
+          items: freshItems,
         });
 
         viewerRef.current = viewer;
@@ -396,6 +412,9 @@ export function InGameModelViewer({
           // Ignore cleanup errors
         }
         viewerRef.current = null;
+      }
+      if (mountEl) {
+        mountEl.replaceChildren();
       }
     };
     // Intentionally omit `animation` so switching animations never reloads meshes

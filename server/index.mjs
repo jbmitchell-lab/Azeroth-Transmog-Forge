@@ -981,23 +981,17 @@ async function callGeminiJson(
   const baseChain =
     modelTier === 'curator'
       ? [
-          'gemini-3.5-flash',
           'gemini-3-flash-preview',
-          'gemini-3.5-flash-lite',
           'gemini-3.1-flash-lite-preview',
         ]
       : modelTier === 'vision'
         ? [
             'gemini-3-flash-preview',
-            'gemini-3.5-flash',
-            'gemini-3.5-flash-lite',
             'gemini-3.1-flash-lite-preview',
           ]
         : [
-            envPrimary || 'gemini-3.5-flash-lite',
-            'gemini-3.1-flash-lite-preview',
+            envPrimary || 'gemini-3.1-flash-lite-preview',
             'gemini-3-flash-preview',
-            'gemini-3.5-flash',
           ];
   const modelChain = Array.from(new Set(baseChain.filter(Boolean)));
   const payloadText = typeof userPayload === 'string' ? userPayload : JSON.stringify(userPayload);
@@ -1018,40 +1012,61 @@ async function callGeminiJson(
   }
 
   let lastMessage = 'Gemini temporarily unavailable';
+  const perCallTimeoutMs = modelTier === 'fast' ? 20000 : 28000;
 
   for (const modelId of modelChain) {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt > 0) {
-        await new Promise((r) => setTimeout(r, 1200));
+        await new Promise((r) => setTimeout(r, 1000));
       }
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         modelId
       )}:generateContent`;
 
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: 'user', parts: userParts }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature,
+      const generationConfig = {
+        responseMimeType: 'application/json',
+        temperature,
+      };
+      // Keep Gemini 3 Flash thinking concise so curation stays fast and never hits request timeouts
+      if (modelId === 'gemini-3-flash-preview') {
+        generationConfig.thinkingConfig = { thinkingLevel: 'low' };
+      }
+
+      let resp;
+      try {
+        resp = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
           },
-        }),
-        signal: AbortSignal.timeout(60000),
-      });
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents: [{ role: 'user', parts: userParts }],
+            generationConfig,
+          }),
+          signal: AbortSignal.timeout(perCallTimeoutMs),
+        });
+      } catch (fetchErr) {
+        const msg = fetchErr instanceof Error ? fetchErr.message : 'network timeout';
+        lastMessage = `${modelId} (${msg})`;
+        // On timeout, immediately fall back to the next faster model instead of waiting again
+        break;
+      }
 
       if (resp.ok) {
-        const json = await resp.json();
-        const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!rawText) {
-          throw new Error('Gemini returned an empty response');
+        try {
+          const json = await resp.json();
+          const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) {
+            lastMessage = `${modelId} (empty response)`;
+            continue;
+          }
+          return JSON.parse(rawText);
+        } catch (parseErr) {
+          lastMessage = `${modelId} (${parseErr instanceof Error ? parseErr.message : 'invalid JSON'})`;
+          continue;
         }
-        return JSON.parse(rawText);
       }
 
       const errText = await resp.text().catch(() => '');
@@ -1067,10 +1082,10 @@ async function callGeminiJson(
       lastMessage = `${modelId} (${cleanMsg})`;
 
       // Auth/key errors should fail immediately without retrying other models
-      if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+      if (resp.status === 401 || resp.status === 403) {
         throw new Error(cleanMsg);
       }
-      if (resp.status === 404) {
+      if (resp.status === 400 || resp.status === 404) {
         break;
       }
     }

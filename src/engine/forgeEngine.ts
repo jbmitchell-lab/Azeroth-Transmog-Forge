@@ -164,6 +164,7 @@ function expandPromptKeywords(keywords: string[]): { direct: string[]; synonyms:
 interface AnchorPalette {
   family?: string;
   hsl?: number[];
+  palette3d?: number[][];
   metalTrim?: 'gold' | 'silver' | 'bronze' | 'dark-iron' | 'copper' | 'none';
   metalWarmth?: 'warm' | 'cool' | 'neutral';
   metalFinish?: import('../types/transmog').MetalFinishType;
@@ -240,10 +241,49 @@ function getRequestedColorFamilies(parsed: ParsedPrompt): string[] {
   return Array.from(fams);
 }
 
+function getItemPalette3d(item: TransmogItem): number[][] | undefined {
+  const vis = item.visual as TransmogItem['visual'] & {
+    palette3d?: number[][];
+    lab3d?: number[];
+  };
+  if (Array.isArray(vis.palette3d) && vis.palette3d.length > 0) return vis.palette3d;
+  if (Array.isArray(vis.lab3d) && vis.lab3d.length === 3) {
+    return [[vis.lab3d[0], vis.lab3d[1], vis.lab3d[2], 1]];
+  }
+  return undefined;
+}
+
+function paletteDistance3d(pA?: number[][], pB?: number[][]): number | null {
+  if (!pA || !pB || pA.length === 0 || pB.length === 0) return null;
+  const dist = (a: number[], b: number[]) => {
+    const dL = (a[0] - b[0]) * 0.72;
+    const da = a[1] - b[1];
+    const db = a[2] - b[2];
+    return Math.sqrt(dL * dL + da * da + db * db);
+  };
+  const oneWay = (src: number[][], dst: number[][]) => {
+    let totalW = 0;
+    let sum = 0;
+    for (const c of src) {
+      const w = c[3] ?? 1;
+      let best = Infinity;
+      for (const d of dst) {
+        const dd = dist(c, d);
+        if (dd < best) best = dd;
+      }
+      sum += best * w;
+      totalW += w;
+    }
+    return totalW > 0 ? sum / totalW : 0;
+  };
+  return 0.5 * (oneWay(pA, pB) + oneWay(pB, pA));
+}
+
 function makeAnchorPalette(item: TransmogItem): AnchorPalette {
   return {
     family: item.visual.colorFamily,
     hsl: item.visual.paletteHsl,
+    palette3d: getItemPalette3d(item),
     metalTrim: item.visual.metalTrim,
     metalWarmth: item.visual.metalWarmth,
     metalFinish: item.richVisual?.metalFinish,
@@ -262,7 +302,8 @@ function computeColorHarmonyScore(
   const warmth = item.visual.metalWarmth;
   const accent = item.visual.accentColor;
   const isWeapon = item.slot === 'mainHand' || item.slot === 'offHand';
-  if (!fam && !hsl && !trim) return 0;
+  const itemPal = getItemPalette3d(item);
+  if (!fam && !hsl && !trim && !itemPal) return 0;
 
   let bonus = 0;
   const requested = getRequestedColorFamilies(parsed);
@@ -282,12 +323,12 @@ function computeColorHarmonyScore(
     if (themeFams.includes(fam) || (accent && themeFams.includes(accent))) {
       bonus += 16;
     } else if (!NEUTRAL_COLOR_FAMILIES.has(fam)) {
-      bonus -= 22;
+      bonus -= 28;
     }
   }
 
-  // 2. Real perceptual color + metal-trim harmony against the outfit's focal anchor piece
-  if (anchor && (anchor.family || anchor.hsl || anchor.metalTrim)) {
+  // 2. Real perceptual color + 3-color CIELAB + metal-trim harmony against the outfit's focal anchor piece
+  if (anchor && (anchor.family || anchor.hsl || anchor.palette3d || anchor.metalTrim)) {
     const aFam = anchor.family;
     const aHsl = anchor.hsl;
     const itemNeutral = fam ? NEUTRAL_COLOR_FAMILIES.has(fam) : false;
@@ -297,8 +338,13 @@ function computeColorHarmonyScore(
       bonus += 48;
     } else if (itemNeutral && anchorNeutral) {
       bonus += 26;
-    } else if (itemNeutral || anchorNeutral) {
-      bonus += 18;
+    } else if (itemNeutral && !anchorNeutral) {
+      // Neutral item pairs cleanly with a chromatic anchor
+      bonus += 16;
+    } else if (!itemNeutral && anchorNeutral) {
+      // Do NOT let an unrequested chromatic item (e.g. purple belt) sneak into a neutral dark/steel/bronze outfit!
+      const isRequestedAccent = fam ? requested.includes(fam) : false;
+      bonus += isRequestedAccent ? 18 : -48;
     } else if (hsl && aHsl) {
       // Both chromatic: measure circular hue distance (0..180 deg)
       const rawDiff = Math.abs(hsl[0] - aHsl[0]);
@@ -313,6 +359,15 @@ function computeColorHarmonyScore(
       } else {
         bonus -= 28;
       }
+    }
+
+    // 2b. 3-color CIELAB 3D perceptual palette distance
+    const pDist = paletteDistance3d(itemPal, anchor.palette3d);
+    if (pDist !== null) {
+      if (pDist <= 14) bonus += 34;
+      else if (pDist <= 24) bonus += 16;
+      else if (pDist >= 48) bonus -= 78;
+      else if (pDist >= 36) bonus -= 46;
     }
 
     // 3. Metal-trim warmth lock (stops warm gold/bronze trim from clashing with cool silver/iron trim)
@@ -665,8 +720,8 @@ function buildAlternativesList(
 ): TransmogItem[] {
   const paletteRef: AnchorPalette | undefined =
     anchorPalette ??
-    (chosen.visual.colorFamily || chosen.visual.paletteHsl
-      ? { family: chosen.visual.colorFamily, hsl: chosen.visual.paletteHsl }
+    (chosen.visual.colorFamily || chosen.visual.paletteHsl || getItemPalette3d(chosen)
+      ? makeAnchorPalette(chosen)
       : undefined);
 
   const candidates = getSlotCandidates(slot, parsed)
