@@ -10,6 +10,7 @@ import {
   extractVisualConstraints,
   scoreItemVisualConstraints,
 } from './visualConstraints.mjs';
+import { encodeSiglipQuery, rerankSlotWithSiglipRrf } from './siglipRrf.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1534,7 +1535,8 @@ function shortlistCatalogForBrief(
   semanticQueryText,
   lockedItems,
   extraCuratedById,
-  visualReqs = null
+  visualReqs = null,
+  siglipQueryVec = null
 ) {
   const queryTokens = Array.from(new Set(tokenizeRichText(semanticQueryText)));
   const lockedBySlot = lockedItems && typeof lockedItems === 'object' ? lockedItems : {};
@@ -1590,6 +1592,7 @@ function shortlistCatalogForBrief(
   const shortlistBySlot = {};
   const rows = [COMPACT_HEADER];
   const PER_SLOT_LIMIT = 22;
+  const siglipRrfSlots = [];
 
   for (const [slot, entries] of bySlot.entries()) {
     entries.sort((a, b) => b.score - a.score);
@@ -1599,7 +1602,14 @@ function shortlistCatalogForBrief(
     const compliant = visualReqs
       ? entries.filter((e) => !checkHardConstraintViolation(e.item, slot, visualReqs))
       : entries;
-    const activePool = compliant.length >= 2 ? compliant : entries;
+    let activePool = compliant.length >= 2 ? compliant : entries;
+    if (siglipQueryVec) {
+      const rrfRes = rerankSlotWithSiglipRrf(activePool, siglipQueryVec);
+      if (rrfRes.used) {
+        activePool = rrfRes.entries;
+        siglipRrfSlots.push(slot);
+      }
+    }
     const picked = activePool.slice(0, PER_SLOT_LIMIT);
     const lockedId = Number(lockedBySlot[slot] || 0);
     if (lockedId && !picked.some((e) => e.item.id === lockedId)) {
@@ -1616,6 +1626,7 @@ function shortlistCatalogForBrief(
     shortlistBySlot,
     compactText: rows.join('\n'),
     totalShortlisted: rows.length - 1,
+    siglipRrfSlots,
   };
 }
 
@@ -2005,7 +2016,11 @@ Return JSON ONLY with this exact schema:
       .filter(Boolean)
       .join('. ');
 
-    const [stage1, queryVec] = await Promise.all([
+    const useSiglipRrf =
+      req.body?.retrievalMode === 'siglip-rrf' ||
+      (req.body?.retrievalMode !== 'legacy' && process.env.USE_SIGLIP_RRF === '1');
+
+    const [stage1, queryVec, siglipQueryVec] = await Promise.all([
       callGeminiJson(
         apiKey,
         stage1System,
@@ -2018,6 +2033,11 @@ Return JSON ONLY with this exact schema:
         0.35
       ),
       embedQueryText(apiKey, initialEmbedText).catch(() => null),
+      useSiglipRrf
+        ? encodeSiglipQuery(
+            `${prompt}${refinementInstruction ? '. ' + refinementInstruction : ''}`
+          ).catch(() => null)
+        : Promise.resolve(null),
     ]);
 
     // Build semantic query text from prompt + 3x-weighted refinement + Stage 1 brief for BM25/keyword ranking
@@ -2044,13 +2064,13 @@ Return JSON ONLY with this exact schema:
       }
     }
 
-    // HYBRID SHORTLISTER: Top ~42 verified 3D items per slot (instead of dumping 2,500+ noisy rows)
+    // HYBRID SHORTLISTER: Top ~22 verified 3D items per slot (+ optional SigLIP RRF)
     const armorKey = ['Cloth', 'Leather', 'Mail', 'Plate'].includes(context.armorType)
       ? context.armorType
       : 'Mail';
     const eligibleItems = eligibleItemsByArmorType[armorKey] || [];
     const visualReqs = extractVisualConstraints(prompt, refinementInstruction, stage1);
-    const { shortlistBySlot, compactText, totalShortlisted } = shortlistCatalogForBrief(
+    const { shortlistBySlot, compactText, totalShortlisted, siglipRrfSlots } = shortlistCatalogForBrief(
       eligibleItems,
       stage1,
       context,
@@ -2058,7 +2078,8 @@ Return JSON ONLY with this exact schema:
       semanticQueryText,
       lockedItems,
       extraCuratedById,
-      visualReqs
+      visualReqs,
+      siglipQueryVec
     );
 
     const hiddenPreviewSet = new Set([
@@ -2366,6 +2387,7 @@ Return JSON ONLY matching:
         shortlistedCount: totalShortlisted,
         semanticRetrievalUsed: Boolean(queryVec),
         visualStage2Used,
+        siglipRrfSlots,
       },
     });
   } catch (err) {
