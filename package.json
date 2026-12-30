@@ -15,6 +15,7 @@
     "eval": "node scripts/eval-forge.mjs"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.4.0",
     "express": "^5.3.0",
     "jquery": "^3.7.1",
     "lucide-react": "^1.96.0",

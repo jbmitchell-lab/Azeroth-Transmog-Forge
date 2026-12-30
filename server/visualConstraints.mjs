@@ -885,5 +885,21 @@ export function checkHardConstraintViolation(item, slot, constraints) {
     }
   }
 
+  if (slot === 'offHand' && constraints.preferredWeaponSubtypes.length > 0) {
+    const wanted = constraints.preferredWeaponSubtypes.map((w) => String(w).toLowerCase());
+    const wantsShield = wanted.includes('shield');
+    const wantsFrill = wanted.includes('offhand-frill') || wanted.includes('off-hand') || wanted.includes('held-in-off-hand');
+    const sub = String(item.weaponSubtype || '').toLowerCase();
+    if (!wantsShield && sub === 'shield') {
+      return `shield offHand mismatch (requested ${wanted.join('/')})`;
+    }
+    if (!wantsShield && !wantsFrill) {
+      const ohTargets = wanted.filter((w) => ['dagger', '1h-sword', '1h-axe', '1h-mace', 'fist', 'warglaive'].includes(w));
+      if (ohTargets.length > 0 && sub && !ohTargets.includes(sub)) {
+        return `offHand weapon subtype mismatch (requested ${ohTargets.join('/')}, got ${sub})`;
+      }
+    }
+  }
+
   return null;
 }
