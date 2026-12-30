@@ -1622,6 +1622,17 @@ function shortlistCatalogForBrief(
     }
   }
 
+  // Dual-wielding and non-shield/non-frill classes (Rogue, Demon Hunter, Death Knight, Hunter)
+  // must NEVER receive shields or caster off-hand frills in offHand; mirror eligible 1H weapons instead.
+  const clsLower = String(context?.wowClass || '').toLowerCase();
+  const wantsDualWeapons =
+    context?.weaponMode === 'dual' ||
+    ['rogue', 'demon hunter', 'death knight', 'hunter'].includes(clsLower);
+  if (wantsDualWeapons && !lockedBySlot.offHand) {
+    const oneHanders = (shortlistBySlot.mainHand || []).filter((it) => !isTwoHandedServerItem(it));
+    shortlistBySlot.offHand = oneHanders.slice(0, PER_SLOT_LIMIT);
+  }
+
   return {
     shortlistBySlot,
     compactText: rows.join('\n'),
@@ -2018,7 +2029,7 @@ Return JSON ONLY with this exact schema:
 
     const useSiglipRrf =
       req.body?.retrievalMode === 'siglip-rrf' ||
-      (req.body?.retrievalMode !== 'legacy' && process.env.USE_SIGLIP_RRF === '1');
+      (req.body?.retrievalMode !== 'legacy' && process.env.USE_SIGLIP_RRF !== '0');
 
     const [stage1, queryVec, siglipQueryVec] = await Promise.all([
       callGeminiJson(
@@ -2328,6 +2339,7 @@ Return JSON ONLY matching:
       }
       // Never leave an off-hand shield/tome equipped alongside a 2H or ranged mainHand!
       const pickedMh = cleanPicks.mainHand ? catalogItemById.get(cleanPicks.mainHand.id) : null;
+      const pickedOh = cleanPicks.offHand ? catalogItemById.get(cleanPicks.offHand.id) : null;
       if (
         cleanPicks.offHand &&
         !lockedItems?.offHand &&
@@ -2336,6 +2348,18 @@ Return JSON ONLY matching:
           (pickedMh && isTwoHandedServerItem(pickedMh)))
       ) {
         delete cleanPicks.offHand;
+      } else if (
+        !lockedItems?.offHand &&
+        (context?.weaponMode === 'dual' ||
+          ['rogue', 'demon hunter', 'death knight', 'hunter'].includes(String(context?.wowClass || '').toLowerCase())) &&
+        pickedOh &&
+        ['shield', 'offhand-frill'].includes(String(pickedOh.weaponSubtype || '').toLowerCase())
+      ) {
+        if (pickedMh && !isTwoHandedServerItem(pickedMh)) {
+          cleanPicks.offHand = { id: pickedMh.id, rationale: 'Matched dual-wield off-hand weapon.' };
+        } else {
+          delete cleanPicks.offHand;
+        }
       }
       // Enforce any user-locked slots verbatim across all 3 directions
       if (lockedItems && typeof lockedItems === 'object') {

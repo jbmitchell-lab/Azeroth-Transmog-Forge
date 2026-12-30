@@ -53,7 +53,10 @@ export function hasSiglipEmbedding(itemId) {
 async function getSiglipTextEncoder() {
   if (!textEncoderPromise) {
     textEncoderPromise = (async () => {
-      const { AutoTokenizer, SiglipTextModel } = await import('@huggingface/transformers');
+      const { env, AutoTokenizer, SiglipTextModel } = await import('@huggingface/transformers');
+      if (process.env.HF_CACHE_DIR) {
+        env.cacheDir = process.env.HF_CACHE_DIR;
+      }
       const [tokenizer, textModel] = await Promise.all([
         AutoTokenizer.from_pretrained(modelId),
         SiglipTextModel.from_pretrained(modelId, { dtype: 'q8' }),
@@ -101,15 +104,18 @@ export function siglipCosineSim(itemId, queryVec) {
  * Returns a new re-ordered array (or the original array if < 4 items have SigLIP embeddings).
  */
 export function rerankSlotWithSiglipRrf(entries, queryVec, options = {}) {
-  const { rrfK = 60, siglipWeight = 1.0, metaWeight = 1.0 } = options;
+  const { rrfK = 60, siglipWeight = 0.55, metaWeight = 1.0, topK = 48 } = options;
   if (!queryVec || !Array.isArray(entries) || entries.length < 2) return { entries, used: false };
+
+  const head = entries.slice(0, topK);
+  const tail = entries.slice(topK);
 
   const scored = [];
   let hits = 0;
-  for (let i = 0; i < entries.length; i++) {
-    const sim = siglipCosineSim(entries[i].item.id, queryVec);
+  for (let i = 0; i < head.length; i++) {
+    const sim = siglipCosineSim(head[i].item.id, queryVec);
     if (sim !== null) hits++;
-    scored.push({ entry: entries[i], metaRank: i + 1, sim });
+    scored.push({ entry: head[i], metaRank: i + 1, sim });
   }
   if (hits < 4) return { entries, used: false };
 
@@ -127,12 +133,15 @@ export function rerankSlotWithSiglipRrf(entries, queryVec, options = {}) {
   fused.sort((a, b) => b.rrf - a.rrf);
 
   return {
-    entries: fused.map((x) => ({
-      ...x.entry,
-      siglipSim: x.sim,
-      siglipRank: x.siglipRank,
-      rrfScore: x.rrf,
-    })),
+    entries: [
+      ...fused.map((x) => ({
+        ...x.entry,
+        siglipSim: x.sim,
+        siglipRank: x.siglipRank,
+        rrfScore: x.rrf,
+      })),
+      ...tail,
+    ],
     used: true,
   };
 }
