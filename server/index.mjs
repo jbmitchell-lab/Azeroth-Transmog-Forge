@@ -1815,6 +1815,7 @@ function auditAndRepairCoherence(
     if (visualReqs) {
       const hardViolation = checkHardConstraintViolation(item, slot, visualReqs);
       if (hardViolation) return hardViolation;
+      if (visualReqs.slotColorOverrides?.[slot]?.size > 0) return null;
     }
     if (wantsSubdued && rv.glow?.level === 'heavy') {
       return 'heavy glow on subdued outfit';
