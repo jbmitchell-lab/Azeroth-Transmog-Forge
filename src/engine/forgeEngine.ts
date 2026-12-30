@@ -1623,9 +1623,10 @@ export function applyAiCuratedResult(
         }
       : undefined;
 
-    return computeApproachMetricsAndUrls(
+    const updatedPrimary = computeApproachMetricsAndUrls(
       {
         ...app,
+        variants: undefined,
         conceptName: match.conceptName?.trim() || app.conceptName,
         aiCommentary: match.aiCommentary?.trim() || app.aiCommentary,
         artDirectionBrief: brief ?? app.artDirectionBrief,
@@ -1636,6 +1637,13 @@ export function applyAiCuratedResult(
       mergedConstraints.hideBackRequested,
       mergedConstraints.hiddenSlots
     );
+
+    const nextVariants =
+      app.variants && app.variants.length > 0
+        ? [updatedPrimary, ...app.variants.slice(1)]
+        : undefined;
+
+    return nextVariants ? { ...updatedPrimary, variants: nextVariants } : updatedPrimary;
   });
 
   return {

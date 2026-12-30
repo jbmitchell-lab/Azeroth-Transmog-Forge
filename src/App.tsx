@@ -318,6 +318,7 @@ export function App() {
         try {
           const enhanced = await enhanceWithGemini(baseResult, activeKey);
           setForgeResult(enhanced);
+          setActiveVariantByApproach({ 'mixed-custom': 0, 'curated-hybrid': 0, 'iconic-tier': 0 });
           const aiHidden = enhanced.parsed.constraints.hiddenSlots ?? [];
           if (aiHidden.length > 0) setHiddenSlots(aiHidden);
           if (enhanced.parsed.constraints.hideHeadRequested || aiHidden.includes('head')) setHideHead(true);
