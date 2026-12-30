@@ -84,8 +84,8 @@ export const COLOR_TARGETS = {
   },
   bronze: {
     label: 'brown / bronze',
-    promptRx: /\b(brown|bronze|copper|leather[\s-]?brown|tan|chestnut|earthy|earth[\s-]?tone)\b/i,
-    domRx: /\b(brown|bronze|copper|tan|chestnut|leather|umber|khaki|ochre|rust)\b/i,
+    promptRx: /\b(brown|bronze|copper|leather[\s-]?brown|tan|sand|sandy|beige|khaki|desert|chestnut|earthy|earth[\s-]?tone)\b/i,
+    domRx: /\b(brown|bronze|copper|tan|sand|beige|chestnut|leather|umber|khaki|ochre|rust)\b/i,
     labMatch: (L, a, b) => {
       if (a >= 2 && a <= 16 && b >= 6 && b <= 26 && L <= 48) return 'strong';
       if (a >= 0 && b >= 4 && L <= 56) return 'soft';
@@ -95,7 +95,7 @@ export const COLOR_TARGETS = {
   },
   emerald: {
     label: 'green / emerald',
-    promptRx: /\b(green|emerald|fel|jade|olive|moss|forest[\s-]?green)\b/i,
+    promptRx: /\b(green|emerald|fel|jade|olive|moss|forest[\s-]?green|necrotic|plague|toxic|venom|blight)\b/i,
     domRx: /\b(green|emerald|fel|jade|olive|moss|forest|lime|sage)\b/i,
     labMatch: (_L, a, b) => {
       if (a <= -6 && b >= 2) return 'strong';
@@ -178,6 +178,35 @@ function extractColorsFromText(text) {
     }
   }
   return { found, forbidden };
+}
+
+const HARMONIOUS_GLOW_NEIGHBORS = {
+  cobalt: new Set(['cobalt', 'cyan', 'violet', 'silver']),
+  cyan: new Set(['cyan', 'cobalt', 'emerald', 'silver']),
+  crimson: new Set(['crimson', 'flame', 'gold']),
+  flame: new Set(['flame', 'crimson', 'gold', 'bronze']),
+  gold: new Set(['gold', 'flame', 'bronze', 'silver']),
+  violet: new Set(['violet', 'cobalt', 'pink', 'crimson']),
+  emerald: new Set(['emerald', 'cyan', 'gold']),
+  bronze: new Set(['bronze', 'gold', 'flame']),
+};
+
+function hasClashingGlowColor(glowColorText, requestedColors) {
+  if (!glowColorText || !requestedColors || requestedColors.size === 0) return false;
+  const glowFams = extractColorsFromText(glowColorText).found;
+  if (glowFams.size === 0) return false;
+  for (const gf of glowFams) {
+    if (NEUTRAL_COLOR_FAMILIES.has(gf) || gf === 'gold') continue;
+    let allowed = false;
+    for (const rc of requestedColors) {
+      if (rc === gf || HARMONIOUS_GLOW_NEIGHBORS[rc]?.has(gf)) {
+        allowed = true;
+        break;
+      }
+    }
+    if (!allowed) return true;
+  }
+  return false;
 }
 
 export function extractVisualConstraints(promptText = '', refinementText = '', stage1 = {}) {
@@ -646,8 +675,11 @@ export function scoreItemVisualConstraints(item, constraints) {
       if (glow === 'none') score += 18;
       else if (glow === 'subtle') score -= 34;
       else if (glow === 'heavy') score -= 85;
-    } else if (constraints.preferGlow) {
-      if (glow === 'heavy' || glow === 'subtle') score += 20;
+    } else {
+      if (constraints.preferGlow && (glow === 'heavy' || glow === 'subtle')) score += 20;
+      if ((glow === 'heavy' || glow === 'subtle') && hasClashingGlowColor(rv.glow?.color, constraints.requestedColors)) {
+        score -= glow === 'heavy' ? 75 : 42;
+      }
     }
 
     if (
@@ -667,6 +699,8 @@ export function scoreItemVisualConstraints(item, constraints) {
       if (glow === 'heavy') score -= 95;
       else if (glow === 'subtle') score -= 50;
       else score += 16;
+    } else if ((glow === 'heavy' || glow === 'subtle') && hasClashingGlowColor(rv.glow?.color, constraints.requestedColors)) {
+      score -= glow === 'heavy' ? 80 : 48;
     }
     if (constraints.preferPlain) {
       if (ornate.includes('plain')) score += 28;
@@ -829,6 +863,12 @@ export function checkHardConstraintViolation(item, slot, constraints) {
     if (glow === 'heavy' || (!isArmor && glow === 'subtle')) {
       return `${glow} glow (no glow requested)`;
     }
+  } else if (constraints.requestedColors.size > 0) {
+    const glow = String(rv.glow?.level || v.glowLevel || 'none').toLowerCase();
+    const glowColor = String(rv.glow?.color || '').trim();
+    if ((glow === 'heavy' || (!isArmor && glow === 'subtle')) && hasClashingGlowColor(glowColor, constraints.requestedColors)) {
+      return `glow color clash (${glowColor} glow)`;
+    }
   }
 
   for (const rule of constraints.scopedRules || []) {
@@ -854,7 +894,7 @@ export function checkHardConstraintViolation(item, slot, constraints) {
   if (
     slot === 'chest' &&
     constraints.preferRobe &&
-    !(v.isRobe || item.inventoryType === 20 || /\b(robe|long\s*coat|vestments)\b/i.test(`${item.name || ''} ${rv.coverage || ''} ${rv.silhouette || ''}`))
+    !(v.isRobe || item.inventoryType === 20 || /\b(full[\s-]?length\s+robe|long\s*coat)\b/i.test(`${rv.coverage || ''} ${rv.silhouette || ''}`))
   ) {
     return 'non-robe chest (robes requested)';
   }
