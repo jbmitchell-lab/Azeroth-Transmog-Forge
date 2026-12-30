@@ -2432,10 +2432,10 @@ const CONTACT_SHEET_SLOTS = [
 async function buildStage2ContactSheet(shortlistBySlot, hiddenSet, context) {
   if (thumbsFd === null) return null;
   const omitOh = context?.weaponMode === '2h' || context?.weaponMode === 'ranged';
-  const MAX_COLS = 8;
-  const THUMB = 84;
-  const LABEL_H = 18;
-  const PAD = 4;
+  const MAX_COLS = 6;
+  const THUMB = 192;
+  const LABEL_H = 24;
+  const PAD = 5;
   const CELL_W = THUMB + PAD * 2;
   const CELL_H = THUMB + LABEL_H + PAD * 2;
 
@@ -2477,7 +2477,7 @@ async function buildStage2ContactSheet(shortlistBySlot, hiddenSet, context) {
       const top = r * CELL_H + PAD;
       svgRects.push(
         `<rect x="${left}" y="${top}" width="${THUMB}" height="${LABEL_H}" fill="#181c24"/>` +
-          `<text x="${left + 4}" y="${top + 13}" font-family="DejaVu Sans,Arial,sans-serif" font-size="12" font-weight="bold" fill="#f8fafc">${code}</text>`
+          `<text x="${left + 6}" y="${top + 17}" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="bold" fill="#f8fafc">${code}</text>`
       );
       composites.push({ input: buf, left, top: top + LABEL_H });
     }
@@ -2491,7 +2491,7 @@ async function buildStage2ContactSheet(shortlistBySlot, hiddenSet, context) {
     create: { width, height, channels: 3, background: { r: 12, g: 14, b: 20 } },
   })
     .composite([{ input: labelOverlaySvg, left: 0, top: 0 }, ...composites])
-    .jpeg({ quality: 82 })
+    .jpeg({ quality: 84 })
     .toBuffer();
 
   return {
