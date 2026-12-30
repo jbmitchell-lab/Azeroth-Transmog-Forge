@@ -2029,7 +2029,8 @@ Return JSON ONLY with this exact schema:
 
     const useSiglipRrf =
       req.body?.retrievalMode === 'siglip-rrf' ||
-      (req.body?.retrievalMode !== 'legacy' && process.env.USE_SIGLIP_RRF !== '0');
+      (req.body?.retrievalMode !== 'legacy' &&
+        (process.env.K_SERVICE ? process.env.USE_SIGLIP_RRF === '1' : process.env.USE_SIGLIP_RRF !== '0'));
 
     const [stage1, queryVec, siglipQueryVec] = await Promise.all([
       callGeminiJson(

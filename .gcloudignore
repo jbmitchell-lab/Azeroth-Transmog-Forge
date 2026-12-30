@@ -18,5 +18,6 @@ coverage/
 *.tsbuildinfo
 /scripts/
 /src/
+/qa_reports/
 /Dockerfile
 /README.md
