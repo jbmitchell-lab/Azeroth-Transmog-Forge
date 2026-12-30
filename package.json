@@ -8,7 +8,7 @@
     "server": "node server/index.mjs",
     "dev:full": "concurrently -k -n API,WEB -c cyan,yellow \"npm run server\" \"npm run dev -- --host 127.0.0.1 --port 5173\"",
     "build": "tsc -b && vite build",
-    "start": "NODE_ENV=production node server/index.mjs",
+    "start": "NODE_ENV=production node --max-old-space-size=320 server/index.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "sync:db2": "python3 scripts/sync-db2.py",

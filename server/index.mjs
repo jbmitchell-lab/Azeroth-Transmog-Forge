@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
+sharp.cache(false);
+sharp.concurrency(1);
 import { fileURLToPath } from 'node:url';
 import {
   checkHardConstraintViolation,

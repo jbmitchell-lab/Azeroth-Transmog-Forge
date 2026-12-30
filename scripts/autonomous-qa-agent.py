@@ -469,9 +469,9 @@ async def run_agent(app_url, count, out_dir, history_path):
                     picked_desc.append(f"  - {slot}: {it.get('name')} (id={iid}, fam={fam})")
 
                 await page.evaluate('async (pairs) => { await window.renderOutfit(pairs); }', pairs)
-                await asyncio.sleep(3.5)
+                await asyncio.sleep(6.0 if base_origin.startswith('https://') else 3.5)
                 await page.evaluate('() => window.setAngle(0.35)')
-                await asyncio.sleep(0.5)
+                await asyncio.sleep(0.8)
 
                 png_path = os.path.join(out_dir, f"{tc['id']}.png")
                 await page.locator('#stage').screenshot(path=png_path)
