@@ -275,6 +275,23 @@ function formatCompactCatalogRow(item) {
   ].join('|');
 }
 
+const VERIFIED_EXTRA_IDS = new Set([
+  6835,   // Black Tuxedo Pants
+  2014,   // Black Metal Greatsword
+  226367, // Ugly Black Boots
+  242452, // Snowy Sweatpants
+  210862, // Trader's Snowy Sarong
+]);
+
+function hasRealVisionMetadata(it) {
+  if (VERIFIED_EXTRA_IDS.has(Number(it.id))) return true;
+  const sum = String(it?.richVisual?.visualSummary || '').trim();
+  if (!sum) return false;
+  // Synthetic pixel-guessed items end with " (<item.name>)"
+  if (it.name && sum.endsWith(`(${it.name})`)) return false;
+  return true;
+}
+
 const catalogPath = path.join(ROOT, 'public', 'data', 'expandedDb2Catalog.json');
 try {
   if (fs.existsSync(catalogPath)) {
@@ -282,8 +299,9 @@ try {
     for (const item of expandedCatalog) {
       catalogItemById.set(item.id, item);
     }
+    const aiEligibleCatalog = expandedCatalog.filter(hasRealVisionMetadata);
     for (const armor of ['Cloth', 'Leather', 'Mail', 'Plate']) {
-      eligibleItemsByArmorType[armor] = expandedCatalog.filter(
+      eligibleItemsByArmorType[armor] = aiEligibleCatalog.filter(
         (it) =>
           it.armorType === armor ||
           it.armorType === 'Cosmetic' ||
@@ -293,7 +311,7 @@ try {
       );
     }
     console.log(
-      `[Forge Server] Loaded ${expandedCatalog.length} verified DB2 items & pre-indexed Cloth/Leather/Mail/Plate catalogs.`
+      `[Forge Server] Loaded ${expandedCatalog.length} DB2 items (${aiEligibleCatalog.length} Vision-verified for AI matching).`
     );
   }
 } catch (err) {
@@ -2744,16 +2762,23 @@ Return JSON ONLY:
       );
       prevExcluded.add(currentId);
 
+      const targetText = `${flag.targetStyleOrShade || ''} ${refinementText || ''}`.trim();
+      const slotReqs = extractVisualConstraints(
+        targetText || prompt || '',
+        refinementText || '',
+        {}
+      );
+      const wantsNewColor = slotReqs.requestedColors.size > 0;
       const targetTokens = Array.from(
         new Set(
           tokenizeRichText(
-            `${flag.targetStyleOrShade || ''} ${refinementText || ''} ${refinementText || ''} ${prompt || ''}`
+            `${flag.targetStyleOrShade || ''} ${flag.targetStyleOrShade || ''} ${refinementText || ''} ${refinementText || ''} ${prompt || ''}`
           )
         )
       );
 
       const currentIs2H = slot === 'mainHand' && isTwoHandedServerItem(currentItem);
-      const candidates = eligibleItems.filter((it) => {
+      const allSlotCandidates = eligibleItems.filter((it) => {
         if (it.slot !== slot || prevExcluded.has(it.id)) return false;
         if (slot === 'mainHand') {
           if (currentIs2H && !isTwoHandedServerItem(it)) return false;
@@ -2761,17 +2786,23 @@ Return JSON ONLY:
         }
         return true;
       });
+      const compliantCandidates = allSlotCandidates.filter(
+        (it) => !checkHardConstraintViolation(it, slot, slotReqs)
+      );
+      const candidates = compliantCandidates.length >= 4 ? compliantCandidates : allSlotCandidates;
 
       const scored = [];
       for (const cand of candidates) {
         const rv = cand.richVisual || {};
         const v = cand.visual || {};
-        let s = 0;
+        let s = scoreItemVisualConstraints(cand, slotReqs) * 1.15;
 
         if (targetTokens.length > 0) {
-          s += Math.min(50, computeRichTfIdfScore(cand.id, targetTokens) * 2.6);
+          s += Math.min(55, computeRichTfIdfScore(cand.id, targetTokens) * 2.8);
           s += getFeedbackBoost(cand.id, targetTokens);
         }
+        // Only pull toward the old outfit's anchor palette when the slot is NOT explicitly asking for a new color/finish
+        const anchorScale = wantsNewColor ? 0.25 : 1.0;
         const candPal = getItemPalette(cand);
         if (anchorPalettes.length > 0 && candPal) {
           let bestD = Infinity;
@@ -2780,34 +2811,36 @@ Return JSON ONLY:
             if (d !== null && d < bestD) bestD = d;
           }
           if (Number.isFinite(bestD)) {
-            if (bestD <= 16) s += 38;
-            else if (bestD <= 26) s += 22;
-            else if (bestD <= 38) s += 8;
-            else if (bestD > 46) s -= 26;
+            if (bestD <= 16) s += 38 * anchorScale;
+            else if (bestD <= 26) s += 22 * anchorScale;
+            else if (bestD <= 38) s += 8 * anchorScale;
+            else if (bestD > 46) s -= 26 * anchorScale;
           }
         } else if (anchorLab && Array.isArray(v.lab3d)) {
           const dE = labDeltaE(anchorLab, v.lab3d);
           if (dE !== null) {
-            if (dE <= 16) s += 34;
-            else if (dE <= 26) s += 20;
-            else if (dE <= 38) s += 6;
-            else if (dE > 48) s -= 24;
+            if (dE <= 16) s += 34 * anchorScale;
+            else if (dE <= 26) s += 20 * anchorScale;
+            else if (dE <= 38) s += 6 * anchorScale;
+            else if (dE > 48) s -= 24 * anchorScale;
           }
         }
         const fam = String(v.colorFamily || '').toLowerCase();
-        if (fam && anchorFamilies.has(fam)) s += 20;
-        else if (fam && NEUTRAL_FAMILIES.has(fam)) s += 10;
-        else if (fam && anchorFamilies.size > 0) s -= 22;
+        if (!wantsNewColor) {
+          if (fam && anchorFamilies.has(fam)) s += 20;
+          else if (fam && NEUTRAL_FAMILIES.has(fam)) s += 10;
+          else if (fam && anchorFamilies.size > 0) s -= 22;
+        }
 
         const w = METAL_WARMTH_MAP[normalizeMetalFamily(rv.metalFinish || v.metalTrim)] || 'neutral';
-        if (anchorMetalWarmth !== 'neutral' && w !== 'neutral') {
+        if (!wantsNewColor && anchorMetalWarmth !== 'neutral' && w !== 'neutral') {
           s += w === anchorMetalWarmth ? 16 : -24;
         }
-        if (anchorColorTemp && rv.colorTemperature && rv.colorTemperature !== 'neutral') {
+        if (!wantsNewColor && anchorColorTemp && rv.colorTemperature && rv.colorTemperature !== 'neutral') {
           s += rv.colorTemperature === anchorColorTemp ? 12 : -14;
         }
-        if (anchorSat && rv.saturation === anchorSat) s += 10;
-        if (anchorSat === 'muted' && (rv.glow?.level || 'none') === 'heavy') s -= 26;
+        if (!wantsNewColor && anchorSat && rv.saturation === anchorSat) s += 10;
+        if (slotReqs.forbidGlow && (rv.glow?.level || 'none') === 'heavy') s -= 40;
         if (ARMOR_WEIGHT_CHECK_SLOTS.has(slot) && anchorVisualWeight !== 'neutral') {
           const wt = classifyVisualWeightTier(rv.readsAsWeight);
           if (wt === anchorVisualWeight) s += 12;

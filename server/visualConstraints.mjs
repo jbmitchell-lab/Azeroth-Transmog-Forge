@@ -29,8 +29,8 @@ export const COLOR_TARGETS = {
   },
   silver: {
     label: 'white / silver',
-    promptRx: /\b(white|all[\s-]?white|pure[\s-]?white|ivory|snow|pearl|silver|platinum|alabaster)\b/i,
-    domRx: /\b(white|ivory|snow|pearl|cream|silver|platinum|pale\s+gr[ae]y|light\s+gr[ae]y|alabaster)\b/i,
+    promptRx: /\b(white|all[\s-]?white|pure[\s-]?white|ivory|snow|pearl|silver|platinum|alabaster|shiny|polished|chrome|mirror[\s-]?finish|gleaming)\b/i,
+    domRx: /\b(white|ivory|snow|pearl|cream|silver|platinum|chrome|polished|pale\s+gr[ae]y|light\s+gr[ae]y|alabaster)\b/i,
     labMatch: (L, _a, _b, chroma) => {
       if (L >= 32 && chroma <= 11.5) return 'strong';
       if (L >= 21 && chroma <= 13.0) return 'soft';
@@ -62,8 +62,8 @@ export const COLOR_TARGETS = {
   },
   flame: {
     label: 'orange / flame',
-    promptRx: /\b(orange|ember|flame|amber|fiery|burnt[\s-]?orange)\b/i,
-    domRx: /\b(orange|ember|flame|amber|fiery|rust|copper)\b/i,
+    promptRx: /\b(orange|ember|flame|amber|fiery|fire|flaming|burning|molten|lava|magma|infernal|burnt[\s-]?orange)\b/i,
+    domRx: /\b(orange|ember|flame|amber|fiery|fire|molten|lava|rust|copper)\b/i,
     labMatch: (_L, a, b) => {
       if (a >= 8 && b >= 14) return 'strong';
       if (a >= 4 && b >= 9) return 'soft';
@@ -224,13 +224,46 @@ export function extractVisualConstraints(promptText = '', refinementText = '', s
     ].join(' ')
   );
 
+  // Slot-scoped color phrases (e.g. "black cloak", "fiery weapon", "red hood", "brown gloves")
+  // Prevent a color assigned ONLY to cloak/weapon from bleeding onto the rest of the armor!
+  const SLOT_COLOR_NOUNS = [
+    ['back', /\b(cloak|cape|shroud|drape)\b/i],
+    ['mainHand', /\b(weapon|weapons|sword|greatsword|axe|greataxe|mace|hammer|staff|stave|bow|longbow|crossbow|gun|dagger|daggers|blade|polearm|spear|warglaive)\b/i],
+    ['offHand', /\b(shield|buckler|bulwark|aegis|off[\s-]?hand|tome)\b/i],
+    ['head', /\b(helm|helmet|hood|cowl|hat|crown|circlet|mask)\b/i],
+    ['hands', /\b(gloves?|gauntlets?|handguards?)\b/i],
+    ['feet', /\b(boots?|sabatons?|treads?|slippers?)\b/i],
+    ['legs', /\b(pants|trousers|leggings|breeches|kilt)\b/i],
+  ];
+  const slotColorOverrides = {};
+  let strippedPrompt = promptStr;
+  for (const [slotName, nounRx] of SLOT_COLOR_NOUNS) {
+    const phraseRx = new RegExp(`((?:\\b[a-z-]+\\b[\\s,]+){1,3})(${nounRx.source.slice(2, -2)})\\b`, 'gi');
+    let m;
+    while ((m = phraseRx.exec(promptStr)) !== null) {
+      const prefix = m[1] || '';
+      const subC = extractColorsFromText(prefix);
+      if (subC.found.size > 0) {
+        if (!slotColorOverrides[slotName]) slotColorOverrides[slotName] = new Set();
+        for (const f of subC.found) slotColorOverrides[slotName].add(f);
+        // Strip back/weapon-only color phrases when computing global armor colors
+        if (slotName === 'back' || slotName === 'mainHand' || slotName === 'offHand') {
+          strippedPrompt = strippedPrompt.replace(m[0], ' ');
+        }
+      }
+    }
+  }
+  const armorOnlyPromptC = extractColorsFromText(strippedPrompt);
+
   // Refinement colors take override priority over prompt colors (e.g. "Use black. none of the pieces are actually black.")
   const requestedColors =
     refC.found.size > 0
       ? refC.found
-      : promptC.found.size > 0
-        ? promptC.found
-        : stage1C.found;
+      : armorOnlyPromptC.found.size > 0
+        ? armorOnlyPromptC.found
+        : promptC.found.size > 0
+          ? promptC.found
+          : stage1C.found;
 
   const forbiddenColors = new Set([...promptC.forbidden, ...refC.forbidden]);
   for (const fc of Array.isArray(brief.forbiddenColors) ? brief.forbiddenColors : []) {
@@ -415,6 +448,7 @@ export function extractVisualConstraints(promptText = '', refinementText = '', s
 
   return {
     requestedColors,
+    slotColorOverrides,
     accentColors,
     forbiddenColors,
     wantsTrueBlack: requestedColors.has('obsidian'),
@@ -554,13 +588,17 @@ export function scoreItemVisualConstraints(item, constraints) {
   const v = item?.visual || {};
   const rv = item?.richVisual || {};
   const isWeapon = item.slot === 'mainHand' || item.slot === 'offHand';
-  const scale = isWeapon ? 0.65 : 1.0;
+  const hasSlotOverride = Boolean(constraints.slotColorOverrides?.[item.slot]?.size);
+  const slotRequestedColors = hasSlotOverride
+    ? constraints.slotColorOverrides[item.slot]
+    : constraints.requestedColors;
+  const scale = isWeapon && !hasSlotOverride ? 0.65 : 1.0;
   let score = 0;
 
   // 1. Requested colors (CIELAB + dominantColors[0] + colorFamily across ALL 11 color families)
-  if (constraints.requestedColors && constraints.requestedColors.size > 0) {
+  if (slotRequestedColors && slotRequestedColors.size > 0) {
     let bestMatch = 'mismatch';
-    for (const targetFam of constraints.requestedColors) {
+    for (const targetFam of slotRequestedColors) {
       const m = matchItemToColorFamily(item, targetFam);
       if (m === 'strong') {
         bestMatch = 'strong';
@@ -572,8 +610,8 @@ export function scoreItemVisualConstraints(item, constraints) {
 
     const fam = String(v.colorFamily || '').toLowerCase();
     const strictAchromatic =
-      constraints.requestedColors.size === 1 &&
-      (constraints.requestedColors.has('obsidian') || constraints.requestedColors.has('silver'));
+      slotRequestedColors.size === 1 &&
+      (slotRequestedColors.has('obsidian') || slotRequestedColors.has('silver'));
 
     if (bestMatch === 'strong') {
       score += Math.round(92 * scale);
@@ -773,14 +811,19 @@ export function checkHardConstraintViolation(item, slot, constraints) {
     return `excluded weapon subtype (${item.weaponSubtype})`;
   }
 
-  const strictAchromatic =
-    constraints.requestedColors &&
-    constraints.requestedColors.size === 1 &&
-    (constraints.requestedColors.has('obsidian') || constraints.requestedColors.has('silver'));
+  const hasSlotOverride = Boolean(constraints.slotColorOverrides?.[slot]?.size);
+  const slotRequestedColors = hasSlotOverride
+    ? constraints.slotColorOverrides[slot]
+    : constraints.requestedColors;
 
-  if (isArmor && constraints.requestedColors && constraints.requestedColors.size > 0) {
+  const strictAchromatic =
+    slotRequestedColors &&
+    slotRequestedColors.size === 1 &&
+    (slotRequestedColors.has('obsidian') || slotRequestedColors.has('silver'));
+
+  if ((isArmor || hasSlotOverride) && slotRequestedColors && slotRequestedColors.size > 0) {
     let anyPass = false;
-    for (const targetFam of constraints.requestedColors) {
+    for (const targetFam of slotRequestedColors) {
       const m = matchItemToColorFamily(item, targetFam);
       if (m === 'strong' || m === 'soft') {
         anyPass = true;
@@ -792,7 +835,7 @@ export function checkHardConstraintViolation(item, slot, constraints) {
       }
     }
     if (!anyPass) {
-      const reqList = Array.from(constraints.requestedColors).join('/');
+      const reqList = Array.from(slotRequestedColors).join('/');
       return `color mismatch (requested ${reqList}, got ${v.colorFamily || 'unknown'})`;
     }
     if (strictAchromatic && rv.glow?.color && CHROMATIC_SECONDARY_RX.test(String(rv.glow.color))) {
