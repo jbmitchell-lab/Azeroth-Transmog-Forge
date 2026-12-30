@@ -797,12 +797,16 @@ export function checkHardConstraintViolation(item, slot, constraints) {
     }
   }
 
-  if (isArmor && !constraints.allowNoveltyBack) {
+  if (!constraints.allowNoveltyBack) {
     const nameAndForm = `${item.name || ''} ${rv.readsAsForm || ''} ${rv.silhouette || ''}`;
-    if (/\b(wings|totem|tropical|beads|sandals|flip-flops|hoofguards|bare\s*feet)\b/i.test(nameAndForm)) {
+    if (
+      /\b(wings|totem|tropical|beads|sandals|flip-flops|hoofguards|bare\s*feet|stew|kettle|cauldron|frying\s*pan|teacup|teapot|goblet|stein|tankard|mug|bouquet|basket|plush|balloon)\b/i.test(
+        nameAndForm
+      )
+    ) {
       return `novelty/mismatched accessory (${item.name})`;
     }
-    if (String(rv.readsAsWeight || '').toLowerCase().includes('accessory') && slot !== 'head' && slot !== 'back') {
+    if (isArmor && String(rv.readsAsWeight || '').toLowerCase().includes('accessory') && slot !== 'head' && slot !== 'back') {
       return `accessory item in ${slot} (${item.name})`;
     }
   }
