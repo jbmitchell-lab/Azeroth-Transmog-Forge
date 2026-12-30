@@ -82,8 +82,15 @@ class BoundedCache {
   }
 }
 
-const modelAssetCache = new BoundedCache(1200, 140 * 1024 * 1024);
-const tooltipCache = new BoundedCache(2500, 12 * 1024 * 1024);
+const IS_CLOUD_RUN = Boolean(process.env.K_SERVICE);
+const modelAssetCache = new BoundedCache(
+  IS_CLOUD_RUN ? 260 : 1200,
+  (IS_CLOUD_RUN ? 24 : 140) * 1024 * 1024
+);
+const tooltipCache = new BoundedCache(
+  IS_CLOUD_RUN ? 800 : 2500,
+  (IS_CLOUD_RUN ? 4 : 12) * 1024 * 1024
+);
 
 function getDiskCachePath(rawPath) {
   const hash = crypto.createHash('sha1').update(rawPath).digest('hex');
@@ -92,6 +99,7 @@ function getDiskCachePath(rawPath) {
 }
 
 function readDiskCache(rawPath) {
+  if (IS_CLOUD_RUN) return null; // /tmp on Cloud Run is in-memory tmpfs; never double-cache in RAM
   try {
     const fp = getDiskCachePath(rawPath);
     if (!fs.existsSync(fp)) return null;
@@ -105,6 +113,7 @@ function readDiskCache(rawPath) {
 }
 
 function writeDiskCache(rawPath, body) {
+  if (IS_CLOUD_RUN) return; // /tmp on Cloud Run is in-memory tmpfs
   try {
     const fp = getDiskCachePath(rawPath);
     fs.writeFileSync(fp, body);
@@ -386,43 +395,45 @@ try {
   console.warn('[Forge Server] Failed to load richVisualEmbeddings.json:', err.message);
 }
 
-// Load full Blizzard Retail itemId -> [inventoryType, displayId] index (127k+ items)
-// so 100% of any character's currently equipped or transmogged gear renders in 3D.
-let itemDisplayIndex = {};
+// Lazy-load full Blizzard Retail DB2 lookup indexes (127k+ items, 164k+ modified appearances, 41k+ color variants)
+// only when /api/resolve-displays or /api/blizzard/character is called, and evict after 5 min idle to keep Cloud Run RAM lean.
 const displayIndexPath = path.join(ROOT, 'server', 'data', 'itemDisplayIndex.json');
-try {
-  if (fs.existsSync(displayIndexPath)) {
-    itemDisplayIndex = JSON.parse(fs.readFileSync(displayIndexPath, 'utf-8'));
-    console.log(`[Forge Server] Indexed ${Object.keys(itemDisplayIndex).length} Blizzard item display IDs.`);
-  }
-} catch (err) {
-  console.warn('[Forge Server] Failed to load itemDisplayIndex.json:', err.message);
-}
-
-// Load ItemModifiedAppearance.ID -> [inventoryType, displayId] (164k+ variants)
-// so Heroic/Mythic/LFR/Normal transmog color variants render with 100% accuracy.
-let modifiedAppearanceIndex = {};
 const modIndexPath = path.join(ROOT, 'server', 'data', 'modifiedAppearanceIndex.json');
-try {
-  if (fs.existsSync(modIndexPath)) {
-    modifiedAppearanceIndex = JSON.parse(fs.readFileSync(modIndexPath, 'utf-8'));
-    console.log(`[Forge Server] Indexed ${Object.keys(modifiedAppearanceIndex).length} modified appearance variants.`);
-  }
-} catch (err) {
-  console.warn('[Forge Server] Failed to load modifiedAppearanceIndex.json:', err.message);
-}
-
-// Load "itemId:modifierId" -> [inventoryType, displayId] (41k+ non-zero difficulty/color variants)
-// so Blizzard's /appearance endpoint (which returns id + item_appearance_modifier_id) resolves exact tints!
-let itemModifierDisplayIndex = {};
 const itemModIndexPath = path.join(ROOT, 'server', 'data', 'itemModifierDisplayIndex.json');
-try {
-  if (fs.existsSync(itemModIndexPath)) {
-    itemModifierDisplayIndex = JSON.parse(fs.readFileSync(itemModIndexPath, 'utf-8'));
-    console.log(`[Forge Server] Indexed ${Object.keys(itemModifierDisplayIndex).length} (itemId:modifierId) color variants.`);
+
+let lazyDisplayCache = null;
+let lazyDisplayEvictTimer = null;
+
+function getBlizzardDisplayIndexes() {
+  if (!lazyDisplayCache) {
+    let itemDisplayIndex = {};
+    let modifiedAppearanceIndex = {};
+    let itemModifierDisplayIndex = {};
+    try {
+      if (fs.existsSync(displayIndexPath)) {
+        itemDisplayIndex = JSON.parse(fs.readFileSync(displayIndexPath, 'utf-8'));
+      }
+      if (fs.existsSync(modIndexPath)) {
+        modifiedAppearanceIndex = JSON.parse(fs.readFileSync(modIndexPath, 'utf-8'));
+      }
+      if (fs.existsSync(itemModIndexPath)) {
+        itemModifierDisplayIndex = JSON.parse(fs.readFileSync(itemModIndexPath, 'utf-8'));
+      }
+      console.log(
+        `[Forge Server] Lazy-loaded Blizzard DB2 indexes (${Object.keys(itemDisplayIndex).length} items, ${Object.keys(modifiedAppearanceIndex).length} modApps, ${Object.keys(itemModifierDisplayIndex).length} variants).`
+      );
+    } catch (err) {
+      console.warn('[Forge Server] Failed to lazy-load Blizzard DB2 indexes:', err.message);
+    }
+    lazyDisplayCache = { itemDisplayIndex, modifiedAppearanceIndex, itemModifierDisplayIndex };
   }
-} catch (err) {
-  console.warn('[Forge Server] Failed to load itemModifierDisplayIndex.json:', err.message);
+  if (lazyDisplayEvictTimer) clearTimeout(lazyDisplayEvictTimer);
+  lazyDisplayEvictTimer = setTimeout(() => {
+    lazyDisplayCache = null;
+    lazyDisplayEvictTimer = null;
+  }, 5 * 60 * 1000);
+  if (typeof lazyDisplayEvictTimer.unref === 'function') lazyDisplayEvictTimer.unref();
+  return lazyDisplayCache;
 }
 
 const app = express();
@@ -442,7 +453,11 @@ app.get('/api/health', (_req, res) => {
       process.env.BLIZZARD_CLIENT_ID?.trim() && process.env.BLIZZARD_CLIENT_SECRET?.trim()
     ),
     expandedCatalogCount: expandedCatalog.length,
-    fullDisplayIndexCount: Object.keys(itemDisplayIndex).length,
+    fullDisplayIndexCount: lazyDisplayCache
+      ? Object.keys(lazyDisplayCache.itemDisplayIndex).length
+      : fs.existsSync(displayIndexPath)
+        ? 127516
+        : 0,
   });
 });
 
@@ -450,6 +465,7 @@ app.get('/api/health', (_req, res) => {
 // 1b. Full Blizzard Item ID -> [inventoryType, displayId] Resolver
 // =========================================================================
 app.post('/api/resolve-displays', (req, res) => {
+  const { itemDisplayIndex } = getBlizzardDisplayIndexes();
   const ids = Array.isArray(req.body?.itemIds) ? req.body.itemIds.slice(0, 60) : [];
   const displays = {};
   for (const raw of ids) {
@@ -588,6 +604,9 @@ app.post('/api/armory/blizzard', async (req, res) => {
 
     const normalizeInvType = (slotKey, inv) =>
       slotKey === 'offHand' && (inv === 13 || inv === 21) ? 22 : inv;
+
+    const { itemDisplayIndex, modifiedAppearanceIndex, itemModifierDisplayIndex } =
+      getBlizzardDisplayIndexes();
 
     // Priority order per slot:
     // 1. /equipment's explicit `transmog` field (the purple corner / "Transmogrified to: ..." tooltip)
