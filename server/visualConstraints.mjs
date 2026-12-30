@@ -737,8 +737,21 @@ export function scoreItemVisualConstraints(item, constraints) {
       if (glow === 'heavy') score -= 95;
       else if (glow === 'subtle') score -= 50;
       else score += 16;
-    } else if ((glow === 'heavy' || glow === 'subtle') && hasClashingGlowColor(rv.glow?.color, constraints.requestedColors)) {
-      score -= glow === 'heavy' ? 80 : 48;
+    } else {
+      if ((glow === 'heavy' || glow === 'subtle') && hasClashingGlowColor(rv.glow?.color, slotRequestedColors)) {
+        score -= glow === 'heavy' ? 80 : 48;
+      }
+      if (slotRequestedColors?.has('flame')) {
+        const fireGlowRx = /\b(orange|fire|fiery|flame|amber|red|molten|lava|magma|ember|yellow|gold)\b/i;
+        const fireMotifRx = /\b(fire|fiery|flame|flaming|molten|lava|magma|ember|burning|inferno|blaze|blazing|pyre|cinder|sun|solar)\b/i;
+        const glowColorStr = String(rv.glow?.color || '');
+        const fireHay = `${item.name || ''} ${rv.visualSummary || ''} ${(rv.notableDetails || []).join(' ')}`;
+        const hasFireGlow = (glow === 'heavy' || glow === 'subtle') && fireGlowRx.test(glowColorStr);
+        const hasFireMotif = fireMotifRx.test(fireHay);
+        if (hasFireGlow) score += glow === 'heavy' ? 78 : 42;
+        if (hasFireMotif) score += 36;
+        if (!hasFireGlow && !hasFireMotif && glow === 'none') score -= 35;
+      }
     }
     if (constraints.preferPlain) {
       if (ornate.includes('plain')) score += 28;
@@ -857,11 +870,11 @@ export function checkHardConstraintViolation(item, slot, constraints) {
     } else if (
       fam &&
       !NEUTRAL_COLOR_FAMILIES.has(fam) &&
-      !constraints.requestedColors.has(fam) &&
-      !(fam === 'gold' && constraints.requestedColors.has('bronze')) &&
-      !(fam === 'bronze' && constraints.requestedColors.has('gold'))
+      !slotRequestedColors.has(fam) &&
+      !(fam === 'gold' && slotRequestedColors.has('bronze')) &&
+      !(fam === 'bronze' && slotRequestedColors.has('gold'))
     ) {
-      const reqList = Array.from(constraints.requestedColors).join('/');
+      const reqList = Array.from(slotRequestedColors).join('/');
       return `weapon color clash (requested ${reqList}, got ${fam})`;
     }
   }
@@ -906,10 +919,10 @@ export function checkHardConstraintViolation(item, slot, constraints) {
     if (glow === 'heavy' || (!isArmor && glow === 'subtle')) {
       return `${glow} glow (no glow requested)`;
     }
-  } else if (constraints.requestedColors.size > 0) {
+  } else if (slotRequestedColors && slotRequestedColors.size > 0) {
     const glow = String(rv.glow?.level || v.glowLevel || 'none').toLowerCase();
     const glowColor = String(rv.glow?.color || '').trim();
-    if ((glow === 'heavy' || (!isArmor && glow === 'subtle')) && hasClashingGlowColor(glowColor, constraints.requestedColors)) {
+    if ((glow === 'heavy' || (!isArmor && glow === 'subtle')) && hasClashingGlowColor(glowColor, slotRequestedColors)) {
       return `glow color clash (${glowColor} glow)`;
     }
   }
