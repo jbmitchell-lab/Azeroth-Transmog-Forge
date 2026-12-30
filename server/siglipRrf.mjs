@@ -56,6 +56,8 @@ async function getSiglipTextEncoder() {
       const { env, AutoTokenizer, SiglipTextModel } = await import('@huggingface/transformers');
       if (process.env.HF_CACHE_DIR) {
         env.cacheDir = process.env.HF_CACHE_DIR;
+      } else if (process.env.K_SERVICE) {
+        env.cacheDir = '/tmp/.hf-cache';
       }
       const [tokenizer, textModel] = await Promise.all([
         AutoTokenizer.from_pretrained(modelId),
